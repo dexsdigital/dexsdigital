@@ -153,7 +153,12 @@ export function normalizeFounderRole(role?: string | null): string {
   return LEGACY_FOUNDER_ROLES.has(clean.toLowerCase()) ? OFFICIAL_FOUNDER_ROLE : clean
 }
 
-/** Normalize homepage pillars when Supabase JSONB still holds deprecated capability IDs. */
+const LEGACY_COMMERCIAL_PAID_DESC =
+  'full-funnel paid commercial campaigns engineered from offer positioning to closed revenue'
+export const OFFICIAL_COMMERCIAL_PAID_DESCRIPTION =
+  'Marketplace & e-commerce ad management across Shopee Ads, Tokopedia Ads, TikTok Shop Ads, and similar platforms to boost product traffic and online store sales'
+
+/** Normalize homepage pillars when Supabase JSONB still holds deprecated capability IDs or legacy copy. */
 export function normalizeHomePillars(
   pillars: HomePillarItem[] | undefined | null,
   fallback: HomePillarItem[],
@@ -161,7 +166,20 @@ export function normalizeHomePillars(
   if (!Array.isArray(pillars) || pillars.length === 0) return fallback
   const hasAllOfficial =
     pillars.length === fallback.length && pillars.every((item) => OFFICIAL_PILLAR_IDS.has(item.id))
-  return hasAllOfficial ? pillars : fallback
+  if (!hasAllOfficial) return fallback
+
+  return pillars.map((item) => {
+    if (item.id !== 'commercial-paid') return item
+    const descClean = (item.description ?? '').trim().toLowerCase().replace(/\.$/, '')
+    if (!descClean || descClean === LEGACY_COMMERCIAL_PAID_DESC) {
+      const factoryItem = fallback.find((f) => f.id === 'commercial-paid')
+      return {
+        ...item,
+        description: factoryItem?.description || OFFICIAL_COMMERCIAL_PAID_DESCRIPTION,
+      }
+    }
+    return item
+  })
 }
 
 /** Normalize About capabilities array when Supabase JSONB still holds deprecated labels. */
@@ -184,16 +202,33 @@ const TEAM_IMAGE_REMAP: Record<string, string> = {
   '/media/team/aditya-putra.webp': '/media/team/aditya-maulana.webp',
 }
 
+const TEAM_INITIAL_REMAP: Record<string, string> = {
+  'AFRIZAR KUMAR': 'Mr. AFK',
+  'MR. AFK': 'Mr. AFK',
+  'WAHYU HANDOKO': 'Mr. WHO',
+  'MR. WHO': 'Mr. WHO',
+  'MAHESA ALGHIFARI': 'Mr. MHS',
+  'MR. MHS': 'Mr. MHS',
+  'FALVA PUTRA': 'Mr. FVH',
+  'FALVA FIDELLILAH': 'Mr. FVH',
+  'MR. FVH': 'Mr. FVH',
+  'ADITYA PUTRA': 'Mr. MAM',
+  'ADITYA MAULANA': 'Mr. MAM',
+  'MR. MAM': 'Mr. MAM',
+  'ABDUL LATIEF': 'Mr. ABL',
+  'MR. ABL': 'Mr. ABL',
+}
+
 /** Normalize local team portrait paths and append cache-buster query for updated WebP assets. */
 function normalizeTeamImageUrl(rawImg: string, upperName: string): string {
   const basePath = rawImg.split('?')[0].trim()
   const remappedBase =
     TEAM_IMAGE_REMAP[basePath] ??
-    (upperName === 'FALVA PUTRA' || upperName === 'FALVA FIDELLILAH'
+    (upperName === 'FALVA PUTRA' || upperName === 'FALVA FIDELLILAH' || upperName === 'MR. FVH'
       ? basePath === '/media/team/falva-putra.webp' || !basePath
         ? '/media/team/falva-fidellilah.webp'
         : basePath
-      : upperName === 'ADITYA PUTRA' || upperName === 'ADITYA MAULANA'
+      : upperName === 'ADITYA PUTRA' || upperName === 'ADITYA MAULANA' || upperName === 'MR. MAM'
         ? basePath === '/media/team/aditya-putra.webp' || !basePath
           ? '/media/team/aditya-maulana.webp'
           : basePath
@@ -205,7 +240,7 @@ function normalizeTeamImageUrl(rawImg: string, upperName: string): string {
   return remappedBase
 }
 
-/** Normalize About team members (legacy Founder role + updated Falva & Aditya names/assets). */
+/** Normalize About team members into official initials (Mr. AFK .. Mr. ABL) and current WebP portraits. */
 export function normalizeAboutTeamMembers(
   members: AboutTeamMember[] | undefined | null,
   fallback: AboutTeamMember[],
@@ -221,12 +256,7 @@ export function normalizeAboutTeamMembers(
   const mapped = source.map((member) => {
     const cleanName = member.name.trim()
     const upperName = cleanName.toUpperCase()
-    const mappedName =
-      upperName === 'FALVA PUTRA'
-        ? 'FALVA FIDELLILAH'
-        : upperName === 'ADITYA PUTRA'
-          ? 'ADITYA MAULANA'
-          : member.name
+    const mappedName = TEAM_INITIAL_REMAP[upperName] ?? member.name
     const rawImg = (member.imageUrl ?? '').trim()
     return {
       ...member,
@@ -239,16 +269,20 @@ export function normalizeAboutTeamMembers(
   if (!aboutManaged) {
     const hasCfo = mapped.some(
       (m) =>
+        m.name.trim().toUpperCase() === 'MR. WHO' ||
         m.name.trim().toUpperCase() === 'WAHYU HANDOKO' ||
         (m.imageUrl ?? '').split('?')[0].trim() === '/media/team/wahyu-handoko.webp',
     )
     if (!hasCfo) {
       const cfoMember: AboutTeamMember = {
-        name: 'WAHYU HANDOKO',
+        name: 'Mr. WHO',
         role: 'Chief Finance Officer Dexs',
         imageUrl: `/media/team/wahyu-handoko.webp${TEAM_IMAGE_VERSION}`,
       }
-      const ceoIdx = mapped.findIndex((m) => m.name.trim().toUpperCase().includes('AFRIZAR'))
+      const ceoIdx = mapped.findIndex((m) => {
+        const up = m.name.trim().toUpperCase()
+        return up === 'MR. AFK' || up.includes('AFRIZAR')
+      })
       const insertAt = ceoIdx >= 0 ? ceoIdx + 1 : Math.min(1, mapped.length)
       mapped.splice(insertAt, 0, cfoMember)
     }

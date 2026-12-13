@@ -238,7 +238,7 @@ export default function AboutPage() {
                   />
                 </div>
                 <div className="p-5">
-                  <h3 className="font-display text-base font-extrabold text-navy uppercase">{member.name}</h3>
+                  <h3 className="font-display text-base font-extrabold text-navy">{member.name}</h3>
                   <p className="mt-1 text-sm text-slate">{member.role}</p>
                 </div>
               </article>

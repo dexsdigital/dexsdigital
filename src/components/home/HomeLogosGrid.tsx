@@ -5,8 +5,6 @@ import { useLanguage } from '@/i18n'
 import type { ClientLogoItem } from '@/types'
 import { resolveMediaUrl } from '@/utils/mediaUrl'
 
-const MOBILE_INITIAL_REGULAR_LIMIT = 9
-
 export function HomeLogosGrid({ logos }: { logos?: ClientLogoItem[] }) {
   const { ref, inView } = useSectionInView<HTMLDivElement>({ threshold: 0.08 })
   const { lang } = useLanguage()
@@ -17,7 +15,6 @@ export function HomeLogosGrid({ logos }: { logos?: ClientLogoItem[] }) {
   const priorityLogos = validLogos.filter((client) => client.active)
   const regularLogos = validLogos.filter((client) => !client.active)
   const orderedLogos = [...priorityLogos, ...regularLogos]
-  const hiddenMobileCount = Math.max(0, regularLogos.length - MOBILE_INITIAL_REGULAR_LIMIT)
 
   return (
     <div
@@ -61,19 +58,22 @@ export function HomeLogosGrid({ logos }: { logos?: ClientLogoItem[] }) {
 
             {regularLogos.length > 0 && (
               <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3.5 lg:grid-cols-6">
+                <div
+                  className={
+                    showAllMobile
+                      ? 'grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3.5 lg:grid-cols-6'
+                      : 'hidden sm:grid sm:grid-cols-4 sm:gap-3.5 lg:grid-cols-6'
+                  }
+                >
                   {regularLogos.map((client, index) => {
                     const delayMs = Math.min(480, 120 + (index % 6) * 30 + Math.floor(index / 6) * 35)
-                    const hideOnCollapsedMobile = !showAllMobile && index >= MOBILE_INITIAL_REGULAR_LIMIT
                     return (
                       <div
                         key={client.id || `${client.logoUrl}-reg-${index}`}
-                        className={`dexs-logo-wave min-w-0 ${inView ? 'is-inview' : ''} ${
-                          hideOnCollapsedMobile ? 'hidden sm:block' : ''
-                        }`}
+                        className={`dexs-logo-wave min-w-0 ${inView ? 'is-inview' : ''}`}
                         style={{ transitionDelay: inView ? `${delayMs}ms` : '0ms' }}
                       >
-                        <div className="flex h-14 w-full items-center justify-center rounded-none border border-line/70 bg-white p-2 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 hover:border-blue hover:shadow-[4px_4px_0_0_#245bdb] sm:h-22 sm:p-3 lg:h-24 lg:p-3.5">
+                        <div className="flex h-14 w-full items-center justify-center rounded-none border-0 bg-white p-2 transition-[transform,background-color] duration-200 hover:-translate-y-1 hover:bg-ice/55 sm:h-22 sm:p-3 lg:h-24 lg:p-3.5">
                           <img
                             src={resolveMediaUrl(client.logoUrl)}
                             alt={client.name}
@@ -87,24 +87,22 @@ export function HomeLogosGrid({ logos }: { logos?: ClientLogoItem[] }) {
                   })}
                 </div>
 
-                {hiddenMobileCount > 0 && (
-                  <div className="flex justify-center pt-1 sm:hidden">
-                    <button
-                      type="button"
-                      aria-expanded={showAllMobile}
-                      onClick={() => setShowAllMobile((prev) => !prev)}
-                      className="inline-flex min-h-11 items-center justify-center rounded-none border-2 border-navy bg-white px-5 py-2 font-display text-xs font-bold tracking-[0.12em] text-navy uppercase transition-colors hover:border-blue hover:bg-blue hover:text-white"
-                    >
-                      {showAllMobile
-                        ? lang === 'IN'
-                          ? 'Sembunyikan Sebagian Klien'
-                          : 'Show Fewer Clients'
-                        : lang === 'IN'
-                          ? `Lihat Semua Klien (+${hiddenMobileCount})`
-                          : `Show All Clients (+${hiddenMobileCount})`}
-                    </button>
-                  </div>
-                )}
+                <div className="flex justify-center pt-1 sm:hidden">
+                  <button
+                    type="button"
+                    aria-expanded={showAllMobile}
+                    onClick={() => setShowAllMobile((prev) => !prev)}
+                    className="inline-flex min-h-11 items-center justify-center rounded-none border-2 border-navy bg-white px-5 py-2 font-display text-xs font-bold tracking-[0.12em] text-navy uppercase transition-colors hover:border-blue hover:bg-blue hover:text-white"
+                  >
+                    {showAllMobile
+                      ? lang === 'IN'
+                        ? 'Sembunyikan Klien'
+                        : 'Show Less'
+                      : lang === 'IN'
+                        ? 'Lihat Semua Klien'
+                        : 'View All Clients'}
+                  </button>
+                </div>
               </div>
             )}
           </>

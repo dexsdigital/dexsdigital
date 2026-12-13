@@ -145,7 +145,7 @@ const HOME_PILLARS_IN: Record<string, { description: string; ctaLabel: string }>
   },
   'commercial-paid': {
     description:
-      'Pengelolaan iklan berbayar menyeluruh dari penataan pesan penawaran hingga menghasilkan penjualan nyata',
+      'Pengelolaan iklan khusus marketplace & e-commerce seperti Shopee Ads, Tokopedia Ads, dan TikTok Shop Ads untuk mendongkrak trafik produk dan penjualan toko online',
     ctaLabel: 'PELAJARI',
   },
   'web-development': {
@@ -281,9 +281,16 @@ export function localizeHomeData(home: HomeData, lang: SiteLang): HomeData {
       const mapped = HOME_PILLARS_IN[pillar.id]
       const factory = HOME_PILLARS_DEFAULT.find((item) => item.id === pillar.id)
       if (!mapped || !factory) return pillar
+      const fallbackDescriptions =
+        pillar.id === 'commercial-paid'
+          ? [
+              factory.description,
+              'Full-funnel paid commercial campaigns engineered from offer positioning to closed revenue',
+            ]
+          : factory.description
       return {
         ...pillar,
-        description: pickLocalized(pillar.description, factory.description, mapped.description),
+        description: pickLocalized(pillar.description, fallbackDescriptions, mapped.description),
         ctaLabel: pickLocalized(pillar.ctaLabel, factory.ctaLabel, mapped.ctaLabel),
       }
     }),

@@ -32,7 +32,8 @@ export const HOME_PILLARS_DEFAULT: HomePillarItem[] = [
     id: 'commercial-paid',
     tabLabel: 'COMMERCIAL PAID',
     title: 'COMMERCIAL PAID',
-    description: 'Full-funnel paid commercial campaigns engineered from offer positioning to closed revenue',
+    description:
+      'Marketplace & e-commerce ad management across Shopee Ads, Tokopedia Ads, TikTok Shop Ads, and similar platforms to boost product traffic and online store sales',
     to: '/services#performance-marketing',
     ctaLabel: 'LEARN MORE',
   },
