@@ -25,7 +25,7 @@ interface ActiveFormatsState {
   ul: boolean
   ol: boolean
   link: boolean
-  align: 'left' | 'center' | 'right'
+  align: 'left' | 'center' | 'right' | 'justify'
   fontFamily: string
   fontColor: string
 }
@@ -105,7 +105,7 @@ function getSafeHref(raw: string): string | null {
   return `https://${trimmed}`
 }
 
-function AlignIcon({ type }: { type: 'left' | 'center' | 'right' }) {
+function AlignIcon({ type }: { type: 'left' | 'center' | 'right' | 'justify' }) {
   if (type === 'center') {
     return (
       <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -117,6 +117,13 @@ function AlignIcon({ type }: { type: 'left' | 'center' | 'right' }) {
     return (
       <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
         <path d="M2 3.5h12M6 6.5h8M2 9.5h12M7 12.5h7" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (type === 'justify') {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12" strokeLinecap="round" />
       </svg>
     )
   }
@@ -278,7 +285,9 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
       ? 'center'
       : document.queryCommandState('justifyRight')
         ? 'right'
-        : 'left'
+        : document.queryCommandState('justifyFull')
+          ? 'justify'
+          : 'left'
 
     setFormats({
       block,
@@ -714,6 +723,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               { cmd: 'justifyLeft', key: 'left', label: 'Rata Kiri' },
               { cmd: 'justifyCenter', key: 'center', label: 'Rata Tengah' },
               { cmd: 'justifyRight', key: 'right', label: 'Rata Kanan' },
+              { cmd: 'justifyFull', key: 'justify', label: 'Rata Kiri-Kanan (Justify)' },
             ] as const
           ).map((item) => (
             <button
