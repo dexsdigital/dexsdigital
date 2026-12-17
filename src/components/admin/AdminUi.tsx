@@ -236,6 +236,7 @@ export function AdminUnsavedChangesDialog({
 export function AdminStatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     published: 'bg-emerald-50 text-emerald-800',
+    scheduled: 'bg-indigo-50 text-indigo-700',
     qualified: 'bg-emerald-50 text-emerald-800',
     new: 'bg-soft text-blue',
     contacted: 'bg-ice text-navy',
@@ -250,7 +251,7 @@ export function AdminStatusBadge({ status }: { status: string }) {
         styles[status] ?? 'bg-ice text-slate'
       }`}
     >
-      {status}
+      {status === 'scheduled' ? 'Terjadwal' : status}
     </span>
   )
 }

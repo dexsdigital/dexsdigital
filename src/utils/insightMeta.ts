@@ -1,4 +1,5 @@
 import type { ContentBlock } from '@/types'
+import { extractRichTextStats } from '@/utils/insightRichText'
 
 /** Extract 1–2 uppercase initials from author name (fallback: 'DX'). */
 export function getAuthorInitials(name?: string | null): string {
@@ -9,12 +10,18 @@ export function getAuthorInitials(name?: string | null): string {
   return `${words[0][0] ?? ''}${words[words.length - 1][0] ?? ''}`.toUpperCase()
 }
 
-/** Return explicit readTime or estimate 3–10 min read from article text blocks. */
-export function resolveReadTime(readTime?: string | null, blocks?: ContentBlock[], excerpt?: string): string {
+/** Return explicit readTime or estimate 3–10 min read from rich text or article text blocks. */
+export function resolveReadTime(
+  readTime?: string | null,
+  blocks?: ContentBlock[],
+  excerpt?: string,
+  contentHtml?: string | null,
+): string {
   const explicit = (readTime ?? '').trim()
   if (explicit) return explicit
-  const textCorpus = [excerpt ?? '', ...(blocks ?? []).map((b) => b.text)].join(' ')
+  const stats = extractRichTextStats(contentHtml, blocks)
+  const textCorpus = [excerpt ?? '', stats.plainText].join(' ')
   const words = textCorpus.trim().split(/\s+/).filter(Boolean).length
-  const minutes = Math.max(3, Math.min(10, Math.ceil(words / 180) + 2))
+  const minutes = Math.max(1, Math.min(15, Math.ceil(words / 180)))
   return `${minutes} min read`
 }

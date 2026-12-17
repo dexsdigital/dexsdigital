@@ -1274,4 +1274,120 @@
       scroll-snap-type: none;
     }
   }
+
+  /* Rich text prose styling shared cleanly between Admin Rich Text Editor and public InsightDetailPage */
+  .insight-prose {
+    color: var(--color-slate);
+    font-size: 1rem;
+    line-height: 1.8;
+    word-break: break-word;
+  }
+
+  .insight-prose > :first-child {
+    margin-top: 0;
+  }
+
+  .insight-prose p {
+    margin-top: 1.25rem;
+    margin-bottom: 0;
+  }
+
+  .insight-prose h2 {
+    margin-top: 2.75rem;
+    margin-bottom: 0.75rem;
+    scroll-margin-top: 6rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 2.5vw, 1.875rem);
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--color-navy);
+  }
+
+  .insight-prose h3,
+  .insight-prose h4 {
+    margin-top: 2rem;
+    margin-bottom: 0.5rem;
+    scroll-margin-top: 6rem;
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--color-navy);
+  }
+
+  .insight-prose strong,
+  .insight-prose b {
+    font-weight: 600;
+    color: var(--color-navy);
+  }
+
+  .insight-prose ul {
+    margin-top: 1.25rem;
+    padding-left: 1.5rem;
+    list-style-type: disc;
+  }
+
+  .insight-prose ol {
+    margin-top: 1.25rem;
+    padding-left: 1.5rem;
+    list-style-type: decimal;
+  }
+
+  .insight-prose li + li {
+    margin-top: 0.45rem;
+  }
+
+  .insight-prose blockquote {
+    margin: 2rem 0;
+    border-left: 4px solid var(--color-blue);
+    background: var(--color-ice);
+    padding: 1.5rem;
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--color-navy);
+  }
+
+  .insight-prose blockquote p {
+    margin-top: 0;
+  }
+
+  .insight-prose a {
+    font-weight: 600;
+    color: var(--color-blue);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .insight-prose a:hover {
+    color: var(--color-navy);
+  }
+
+  .insight-prose img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 520px;
+    object-fit: cover;
+    margin: 1.75rem 0;
+    border: 2px solid var(--color-navy);
+    border-radius: 0;
+  }
+
+  .admin-rte-editor h2 {
+    margin-top: 1.5rem;
+    font-size: 1.5rem;
+  }
+
+  .admin-rte-editor h3 {
+    margin-top: 1.25rem;
+    font-size: 1.2rem;
+  }
+
+  .admin-rte-editor img {
+    max-height: 360px;
+    object-fit: contain;
+    background: var(--color-ice);
+  }
 }

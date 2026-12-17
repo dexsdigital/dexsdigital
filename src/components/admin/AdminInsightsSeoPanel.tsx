@@ -87,18 +87,18 @@ function CheckGroup({
               ? { label: 'Bagus', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' }
               : item.status === 'improve'
                 ? { label: 'Perbaiki', cls: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' }
-                : { label: 'Kurang', cls: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' }
+                : { label: 'Masalah', cls: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' }
 
           return (
-            <div key={item.id} className="rounded-xl border border-line/60 bg-ice/55 p-3">
+            <div key={item.id} className="rounded-xl border border-line/60 bg-ice/55 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${pill.dot}`} aria-hidden="true" />
+                <div className="flex items-center gap-2.5">
+                  <span className={`h-3 w-3 shrink-0 rounded-full ${pill.dot}`} aria-hidden="true" />
                   <p className="text-xs font-bold text-navy">{item.title}</p>
                 </div>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${pill.cls}`}>{pill.label}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${pill.cls}`}>{pill.label}</span>
               </div>
-              <p className="mt-1 pl-4 text-[11px] text-slate">{item.detail}</p>
+              <p className="mt-1 pl-5.5 text-[11px] leading-relaxed text-slate">{item.detail}</p>
             </div>
           )
         })}
@@ -106,6 +106,8 @@ function CheckGroup({
     </div>
   )
 }
+
+type YoastFilterTab = 'priority' | 'seo' | 'readability' | 'all'
 
 export function AdminInsightsSeoPanel({
   form,
@@ -119,6 +121,7 @@ export function AdminInsightsSeoPanel({
   const seo = sanitizeInsightSeoConfig(form.seo)
   const [serpDevice, setSerpDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [relatedInput, setRelatedInput] = useState('')
+  const [yoastTab, setYoastTab] = useState<YoastFilterTab>('priority')
 
   function updateSeo(patch: Partial<InsightSeoConfig>) {
     onChangeForm((prev) => ({
@@ -173,14 +176,133 @@ export function AdminInsightsSeoPanel({
 
   const seoChecks = analysis.checks.filter((c) => c.group === 'seo')
   const readabilityChecks = analysis.checks.filter((c) => c.group === 'readability')
+  const poorChecks = analysis.checks.filter((c) => c.status === 'poor')
+  const improveChecks = analysis.checks.filter((c) => c.status === 'improve')
+  const goodChecks = analysis.checks.filter((c) => c.status === 'good')
+  const priorityChecks = [...poorChecks, ...improveChecks]
   const resolvedTone = form.tone ?? seo.tone ?? 'visual-blue'
 
   return (
     <div className="space-y-6">
+      {/* 0. Yoast-Style Analisis SEO & Keterbacaan Ringkas (Langsung Terlihat di Atas) */}
+      <section className={`${ADMIN_CARD_CLASS} space-y-5 p-6 sm:p-8`}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
+          <div>
+            <h3 className="font-display text-xl font-bold text-navy">Analisis SEO &amp; Keterbacaan</h3>
+            <p className="mt-0.5 text-xs text-slate">
+              Indikator Merah (wajib dibenahi), Kuning (disarankan diperbaiki), dan Hijau (sudah optimal).
+            </p>
+          </div>
+          <ScoreBadge score={analysis.score} rating={analysis.ratingLabel} />
+        </div>
+
+        {/* Lampu Indikator Status & Metrik Cepat */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" aria-hidden="true" />
+            {poorChecks.length} Masalah
+          </span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />
+            {improveChecks.length} Perlu Diperbaiki
+          </span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
+            {goodChecks.length} Sudah Bagus
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-xl bg-ice/70 p-3">
+            <p className="text-[11px] text-slate">Total Kata</p>
+            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.wordCount}</p>
+          </div>
+          <div className="rounded-xl bg-ice/70 p-3">
+            <p className="text-[11px] text-slate">Waktu Baca</p>
+            <p className="mt-1 font-display text-base font-bold text-navy">~{analysis.metrics.estimatedReadMinutes} mnt</p>
+          </div>
+          <div className="rounded-xl bg-ice/70 p-3">
+            <p className="text-[11px] text-slate">Subjudul</p>
+            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.headingCount}</p>
+          </div>
+          <div className="rounded-xl bg-ice/70 p-3">
+            <p className="text-[11px] text-slate">Kepadatan</p>
+            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.keywordDensityPct}%</p>
+          </div>
+          <div className="rounded-xl bg-ice/70 p-3">
+            <p className="text-[11px] text-slate">Link Internal</p>
+            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.internalLinkCount}</p>
+          </div>
+          <div className="rounded-xl bg-ice/70 p-3">
+            <p className="text-[11px] text-slate">Link Luar</p>
+            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.externalLinkCount}</p>
+          </div>
+        </div>
+
+        {/* Filter Tab Yoast: Prioritas Perbaikan / SEO Google / Keterbacaan / Semua */}
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter rincian analisis SEO">
+          {(
+            [
+              { id: 'priority', label: `Perlu Diperbaiki (${priorityChecks.length})` },
+              { id: 'seo', label: `SEO Google (${seoChecks.length})` },
+              { id: 'readability', label: `Keterbacaan (${readabilityChecks.length})` },
+              { id: 'all', label: `Semua (${analysis.checks.length})` },
+            ] as const
+          ).map((tab) => {
+            const active = yoastTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setYoastTab(tab.id)}
+                className={`inline-flex min-h-9 items-center rounded-full px-3.5 text-xs font-semibold transition ${
+                  active ? 'bg-navy text-white shadow-xs' : 'bg-ice text-slate hover:bg-soft/60 hover:text-navy'
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {yoastTab === 'priority' && (
+          <div className="space-y-4">
+            {priorityChecks.length === 0 ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs font-semibold text-emerald-800">
+                Semua indikator utama SEO &amp; Keterbacaan sudah hijau. Artikel sangat siap untuk diterbitkan!
+              </div>
+            ) : (
+              <CheckGroup title="Daftar Prioritas Yang Perlu Dibenahi" items={priorityChecks} />
+            )}
+            {goodChecks.length > 0 && (
+              <details className="rounded-xl border border-line/60 bg-white p-3.5">
+                <summary className="cursor-pointer text-xs font-bold text-emerald-700">
+                  Lihat {goodChecks.length} poin yang sudah bagus (Hijau)
+                </summary>
+                <div className="mt-3">
+                  <CheckGroup title="Sudah Optimal" items={goodChecks} />
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+
+        {yoastTab === 'seo' && <CheckGroup title="Detail Optimasi SEO Google" items={seoChecks} />}
+        {yoastTab === 'readability' && <CheckGroup title="Detail Keterbacaan Artikel (Readability)" items={readabilityChecks} />}
+        {yoastTab === 'all' && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <CheckGroup title="SEO Google" items={seoChecks} />
+            <CheckGroup title="Keterbacaan" items={readabilityChecks} />
+          </div>
+        )}
+      </section>
+
       {/* 1. Kata Kunci & Meta Google */}
       <section className={`${ADMIN_CARD_CLASS} space-y-5 p-6 sm:p-8`}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
-          <h3 className="font-display text-xl font-bold text-navy">SEO &amp; Pratinjau Google</h3>
+          <h3 className="font-display text-xl font-bold text-navy">Pengaturan Kata Kunci &amp; Meta Google</h3>
           <ScoreBadge score={analysis.score} rating={analysis.ratingLabel} />
         </div>
 
@@ -216,7 +338,7 @@ export function AdminInsightsSeoPanel({
                 placeholder="Tambah kata kunci..."
                 className={ADMIN_INPUT_CLASS}
               />
-              <button type="button" onClick={addRelatedKeyword} className={ADMIN_PILL_BTN_SECONDARY}>
+              <button type="button" onClick={addRelatedKeyword} className={`${ADMIN_PILL_BTN_SECONDARY} shrink-0 whitespace-nowrap`}>
                 + Tambah
               </button>
             </div>
@@ -306,7 +428,7 @@ export function AdminInsightsSeoPanel({
               <button
                 type="button"
                 onClick={() => onChangeForm((p) => ({ ...p, slug: slugifyText(seo.seoTitle || p.title) }))}
-                className={ADMIN_PILL_BTN_SECONDARY}
+                className={`${ADMIN_PILL_BTN_SECONDARY} shrink-0 whitespace-nowrap`}
               >
                 Auto
               </button>
@@ -407,46 +529,6 @@ export function AdminInsightsSeoPanel({
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* 3. Skor & Checklist */}
-      <section className={`${ADMIN_CARD_CLASS} space-y-5 p-6 sm:p-8`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-display text-lg font-bold text-navy">Skor &amp; Saran Perbaikan</h3>
-          <ScoreBadge score={analysis.score} rating={analysis.ratingLabel} />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-xl bg-ice/70 p-3">
-            <p className="text-[11px] text-slate">Total Kata</p>
-            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.wordCount}</p>
-          </div>
-          <div className="rounded-xl bg-ice/70 p-3">
-            <p className="text-[11px] text-slate">Waktu Baca</p>
-            <p className="mt-1 font-display text-base font-bold text-navy">~{analysis.metrics.estimatedReadMinutes} mnt</p>
-          </div>
-          <div className="rounded-xl bg-ice/70 p-3">
-            <p className="text-[11px] text-slate">Subjudul</p>
-            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.headingCount}</p>
-          </div>
-          <div className="rounded-xl bg-ice/70 p-3">
-            <p className="text-[11px] text-slate">Kepadatan</p>
-            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.keywordDensityPct}%</p>
-          </div>
-          <div className="rounded-xl bg-ice/70 p-3">
-            <p className="text-[11px] text-slate">Link Internal</p>
-            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.internalLinkCount}</p>
-          </div>
-          <div className="rounded-xl bg-ice/70 p-3">
-            <p className="text-[11px] text-slate">Link Luar</p>
-            <p className="mt-1 font-display text-base font-bold text-navy">{analysis.metrics.externalLinkCount}</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <CheckGroup title="SEO Google" items={seoChecks} />
-          <CheckGroup title="Keterbacaan" items={readabilityChecks} />
         </div>
       </section>
     </div>

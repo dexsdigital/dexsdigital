@@ -11,11 +11,22 @@ import {
   sendInsightNewsletterManual,
   updateInsightStatus,
 } from '@/services/adminService'
-import type { AdminInsight, AdminInsightInput, ContentBlock, ProjectTone, PublishStatus } from '@/types'
+import type { AdminInsight, AdminInsightInput, InsightPublishStatus, ProjectTone } from '@/types'
+import { hasMeaningfulRichText, resolveInsightContentHtml, sanitizeInsightHtml } from '@/utils/insightRichText'
+import {
+  combineLocalDateAndTimeToIso,
+  formatIsoDateToDisplay,
+  formatScheduledDateTimeLabel,
+  getTodayIsoDate,
+  isInsightLiveNow,
+  parsePublishedDateToIsoDate,
+  splitIsoTimestampToLocalDateAndTime,
+} from '@/utils/insightSchedule'
 import { analyzeInsightSeo, sanitizeInsightSeoConfig } from '@/utils/insightSeoAnalyzer'
 import { resolveMediaUrl } from '@/utils/mediaUrl'
 import { TONE_OPTIONS } from '@/components/admin/projects/projectFormHelpers'
 import { AdminInsightsSeoPanel } from '@/components/admin/AdminInsightsSeoPanel'
+import { AdminRichTextEditor } from '@/components/admin/AdminRichTextEditor'
 import { ArrowIcon } from '@/components/ui/ArrowIcon'
 import {
   ADMIN_CARD_CLASS,
@@ -33,10 +44,11 @@ import {
   slugifyText,
 } from '@/components/admin/AdminUi'
 
-const STATUS_FILTER_TABS: Array<'all' | PublishStatus> = ['all', 'published', 'draft', 'archived']
+const STATUS_FILTER_TABS: Array<'all' | InsightPublishStatus> = ['all', 'published', 'scheduled', 'draft', 'archived']
 
-const STATUS_OPTIONS: Array<{ value: PublishStatus; title: string; subtitle: string }> = [
-  { value: 'published', title: 'Published', subtitle: 'Tampil di halaman /insights' },
+const STATUS_OPTIONS: Array<{ value: InsightPublishStatus; title: string; subtitle: string }> = [
+  { value: 'published', title: 'Published', subtitle: 'Langsung tampil di /insights' },
+  { value: 'scheduled', title: 'Scheduled', subtitle: 'Tayang sesuai tanggal & jam' },
   { value: 'draft', title: 'Draft', subtitle: 'Hanya tersimpan di Admin' },
   { value: 'archived', title: 'Archived', subtitle: 'Disembunyikan dari daftar' },
 ]
@@ -50,10 +62,12 @@ const INSIGHT_FORM_TABS: Array<{ id: InsightFormTabId; shortNum: string; label: 
 ]
 
 function emptyInsightInput(nextSort: number): AdminInsightInput {
+  const todayIso = getTodayIsoDate()
   return {
     slug: '',
     category: 'Digital Strategy',
-    publishedDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }),
+    publishedDate: formatIsoDateToDisplay(todayIso),
+    scheduledAt: combineLocalDateAndTimeToIso(todayIso, '09:00'),
     title: '',
     excerpt: '',
     tone: 'visual-blue',
@@ -61,7 +75,8 @@ function emptyInsightInput(nextSort: number): AdminInsightInput {
     authorName: 'Dexs Editorial Team',
     authorRole: 'Strategy & Growth Team',
     readTime: '4 min read',
-    bodyBlocks: [{ id: `lead-${Date.now()}`, type: 'lead', text: '' }],
+    contentHtml: '',
+    bodyBlocks: [],
     seo: sanitizeInsightSeoConfig({ tone: 'visual-blue' }),
     status: 'draft',
     sortOrder: nextSort,
@@ -71,11 +86,14 @@ function emptyInsightInput(nextSort: number): AdminInsightInput {
 function toInsightInput(item: AdminInsight): AdminInsightInput {
   const seo = sanitizeInsightSeoConfig(item.seo)
   const resolvedTone: ProjectTone = item.tone ?? seo.tone ?? 'visual-blue'
+  const contentHtml = resolveInsightContentHtml(item.contentHtml, item.bodyBlocks)
+  const dateIso = parsePublishedDateToIsoDate(item.publishedDate, item.scheduledAt)
   return {
     id: item.id,
     slug: item.slug,
     category: item.category,
     publishedDate: item.publishedDate,
+    scheduledAt: item.scheduledAt ?? combineLocalDateAndTimeToIso(dateIso, '09:00'),
     title: item.title,
     excerpt: item.excerpt,
     tone: resolvedTone,
@@ -83,6 +101,7 @@ function toInsightInput(item: AdminInsight): AdminInsightInput {
     authorName: item.authorName || 'Dexs Editorial Team',
     authorRole: item.authorRole || 'Strategy & Growth Team',
     readTime: item.readTime || '4 min read',
+    contentHtml,
     bodyBlocks: item.bodyBlocks.map((b) => ({ ...b })),
     seo: { ...seo, tone: resolvedTone },
     status: item.status,
@@ -115,7 +134,7 @@ function InsightNewsletterStatusCard({
   onRequestSend: (item: AdminInsight) => void
 }) {
   const sent = Boolean(insight.newsletterSentAt)
-  const isPublished = insight.status === 'published'
+  const isLiveNow = isInsightLiveNow(insight.status, insight.scheduledAt)
 
   return (
     <div className="flex flex-col justify-between gap-4 rounded-2xl border border-line/70 bg-ice/55 p-4 sm:flex-row sm:items-center sm:px-6">
@@ -137,8 +156,10 @@ function InsightNewsletterStatusCard({
           )}
         </div>
         <p className="text-xs text-slate">
-          {!isPublished
-            ? 'Ubah status artikel ke Published terlebih dahulu sebelum mengirim pengumuman ke pelanggan Newsletter.'
+          {!isLiveNow
+            ? insight.status === 'scheduled'
+              ? `Artikel dijadwalkan tayang pada ${formatScheduledDateTimeLabel(insight.scheduledAt)}. Pengiriman email ditahan otomatis sampai waktu tayang tiba.`
+              : 'Ubah status artikel ke Published terlebih dahulu sebelum mengirim pengumuman ke pelanggan Newsletter.'
             : subscriberCount === 0
               ? 'Belum ada pelanggan Newsletter aktif di database untuk dikirimi pengumuman.'
               : 'Saat pertama kali dipublish, artikel otomatis dijadwalkan ke subscriber jika webhook aktif — atau Anda dapat mengirim langsung di sini.'}
@@ -147,7 +168,7 @@ function InsightNewsletterStatusCard({
 
       <button
         type="button"
-        disabled={!isPublished || busy || subscriberCount === 0}
+        disabled={!isLiveNow || busy || subscriberCount === 0}
         onClick={() => onRequestSend(insight)}
         className={`${ADMIN_PILL_BTN_SECONDARY} shrink-0 border-blue/40 text-blue hover:border-blue hover:bg-soft/40`}
       >
@@ -221,11 +242,13 @@ export default function AdminInsightsPage() {
 
   const [insights, setInsights] = useState<AdminInsight[]>([])
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | PublishStatus>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | InsightPublishStatus>('all')
   const [editorTab, setEditorTab] = useState<InsightFormTabId>('info')
   const [showAllSections, setShowAllSections] = useState(false)
   const [slugManual, setSlugManual] = useState(false)
-  const [form, setForm] = useState<AdminInsightInput>(emptyInsightInput(1))
+  const [form, setForm] = useState<AdminInsightInput>(() => emptyInsightInput(1))
+  const [scheduleDateInput, setScheduleDateInput] = useState(() => getTodayIsoDate())
+  const [scheduleTimeInput, setScheduleTimeInput] = useState('09:00')
   const [baselineSnapshot, setBaselineSnapshot] = useState('')
   const insightsCountRef = useRef(0)
   const routeInitKeyRef = useRef<string | null>(null)
@@ -245,10 +268,11 @@ export default function AdminInsightsPage() {
         slug: form.slug,
         excerpt: form.excerpt,
         coverImageUrl: form.coverImageUrl,
+        contentHtml: form.contentHtml,
         bodyBlocks: form.bodyBlocks,
         seo: form.seo,
       }),
-    [form.title, form.slug, form.excerpt, form.coverImageUrl, form.bodyBlocks, form.seo],
+    [form.title, form.slug, form.excerpt, form.coverImageUrl, form.contentHtml, form.bodyBlocks, form.seo],
   )
 
   async function refreshList() {
@@ -294,6 +318,12 @@ export default function AdminInsightsPage() {
     }
   }, [loading, idParam, matchedInsight, setSearchParams])
 
+  function syncDateAndTimeInputs(nextForm: AdminInsightInput) {
+    const parts = splitIsoTimestampToLocalDateAndTime(nextForm.scheduledAt, nextForm.publishedDate)
+    setScheduleDateInput(parts.date)
+    setScheduleTimeInput(parts.time)
+  }
+
   // Keep draft synced to canonical insight whenever navigating or cancelling back/forward
   useEffect(() => {
     if (matchedInsight) {
@@ -303,6 +333,7 @@ export default function AdminInsightsPage() {
         const nextForm = toInsightInput(matchedInsight)
         setSlugManual(true)
         setForm(nextForm)
+        syncDateAndTimeInputs(nextForm)
         setBaselineSnapshot(JSON.stringify(nextForm))
       }
     } else if (modeParam === 'new') {
@@ -311,6 +342,7 @@ export default function AdminInsightsPage() {
         const fresh = emptyInsightInput(insightsCountRef.current + 1)
         setSlugManual(false)
         setForm(fresh)
+        syncDateAndTimeInputs(fresh)
         setBaselineSnapshot(JSON.stringify(fresh))
       }
     } else {
@@ -332,6 +364,7 @@ export default function AdminInsightsPage() {
     setShowAllSections(false)
     setSlugManual(true)
     setForm(nextForm)
+    syncDateAndTimeInputs(nextForm)
     setBaselineSnapshot(JSON.stringify(nextForm))
     setSearchParams({ id: item.id, mode: 'edit' })
   }
@@ -344,6 +377,7 @@ export default function AdminInsightsPage() {
     setShowAllSections(false)
     setSlugManual(false)
     setForm(fresh)
+    syncDateAndTimeInputs(fresh)
     setBaselineSnapshot(JSON.stringify(fresh))
     setSearchParams({ mode: 'new' })
   }
@@ -359,44 +393,28 @@ export default function AdminInsightsPage() {
       if (viewMode === 'edit' && matchedInsight) {
         const nextForm = toInsightInput(matchedInsight)
         setForm(nextForm)
+        syncDateAndTimeInputs(nextForm)
         setBaselineSnapshot(JSON.stringify(nextForm))
         setSearchParams({ id: matchedInsight.id })
       } else {
         const fresh = emptyInsightInput(insights.length + 1)
         setForm(fresh)
+        syncDateAndTimeInputs(fresh)
         setBaselineSnapshot('')
         setSearchParams({})
       }
     })
   }
 
-  function addBlock(type: ContentBlock['type']) {
-    const id = `${type}-${Date.now()}-${Math.floor(Math.random() * 1000)}`
-    const block: ContentBlock =
-      type === 'heading' ? { id, type: 'heading', level: 2, text: '' } : { id, type, text: '' }
-    setForm((prev) => ({ ...prev, bodyBlocks: [...prev.bodyBlocks, block] }))
-  }
-
-  function updateBlock(index: number, patch: Partial<ContentBlock>) {
-    setForm((prev) => ({
-      ...prev,
-      bodyBlocks: prev.bodyBlocks.map((b, i) => (i === index ? ({ ...b, ...patch } as ContentBlock) : b)),
+  function handleDateOrTimeChange(nextDate: string, nextTime: string) {
+    setScheduleDateInput(nextDate)
+    setScheduleTimeInput(nextTime)
+    const combinedIso = combineLocalDateAndTimeToIso(nextDate, nextTime)
+    setForm((p) => ({
+      ...p,
+      publishedDate: nextDate ? formatIsoDateToDisplay(nextDate) : p.publishedDate,
+      scheduledAt: combinedIso,
     }))
-  }
-
-  function moveBlock(index: number, dir: -1 | 1) {
-    const target = index + dir
-    if (target < 0 || target >= form.bodyBlocks.length) return
-    setForm((prev) => {
-      const copy = [...prev.bodyBlocks]
-      const [item] = copy.splice(index, 1)
-      copy.splice(target, 0, item)
-      return { ...prev, bodyBlocks: copy }
-    })
-  }
-
-  function removeBlock(index: number) {
-    setForm((prev) => ({ ...prev, bodyBlocks: prev.bodyBlocks.filter((_, i) => i !== index) }))
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -421,7 +439,18 @@ export default function AdminInsightsPage() {
       return
     }
 
-    const payloadToSave = resolvedSlug === form.slug ? form : { ...form, slug: resolvedSlug }
+    if (form.status === 'scheduled' && !form.scheduledAt) {
+      setEditorTab('info')
+      setNotice({ type: 'error', message: 'Pilih tanggal dan jam posting untuk artikel berstatus Terjadwal (Scheduled).' })
+      return
+    }
+
+    const payloadToSave: AdminInsightInput = {
+      ...form,
+      slug: resolvedSlug,
+      publishedDate: form.publishedDate.trim() || formatIsoDateToDisplay(scheduleDateInput || getTodayIsoDate()),
+      scheduledAt: form.status === 'scheduled' ? form.scheduledAt : null,
+    }
 
     setSaving(true)
     try {
@@ -431,8 +460,15 @@ export default function AdminInsightsPage() {
       routeInitKeyRef.current = `edit:${saved.id}:detail`
       setInsights(list)
       setForm(nextForm)
+      syncDateAndTimeInputs(nextForm)
       setBaselineSnapshot(JSON.stringify(nextForm))
-      setNotice({ type: 'success', message: `Artikel "${saved.title}" berhasil disimpan.` })
+      setNotice({
+        type: 'success',
+        message:
+          saved.status === 'scheduled' && saved.scheduledAt
+            ? `Artikel "${saved.title}" dijadwalkan tayang pada ${formatScheduledDateTimeLabel(saved.scheduledAt)}.`
+            : `Artikel "${saved.title}" berhasil disimpan.`,
+      })
       unsavedGuard.runWithoutGuard(() => setSearchParams({ id: saved.id }))
     } catch (err) {
       setNotice({ type: 'error', message: err instanceof Error ? err.message : 'Gagal menyimpan artikel.' })
@@ -442,7 +478,7 @@ export default function AdminInsightsPage() {
   }
 
   async function handleToggleStatus(item: AdminInsight) {
-    const nextStatus: PublishStatus = item.status === 'published' ? 'draft' : 'published'
+    const nextStatus: InsightPublishStatus = item.status === 'published' ? 'draft' : 'published'
     setActionBusy(true)
     setNotice(null)
     try {
@@ -572,7 +608,7 @@ export default function AdminInsightsPage() {
                       active ? 'bg-blue text-white shadow-xs' : 'bg-ice text-slate hover:bg-soft/60 hover:text-navy'
                     }`}
                   >
-                    {tab === 'all' ? 'Semua' : tab}
+                    {tab === 'all' ? 'Semua' : tab === 'scheduled' ? 'Terjadwal' : tab}
                   </button>
                 )
               })}
@@ -632,6 +668,7 @@ export default function AdminInsightsPage() {
                           slug: item.slug,
                           excerpt: item.excerpt,
                           coverImageUrl: item.coverImageUrl,
+                          contentHtml: item.contentHtml,
                           bodyBlocks: item.bodyBlocks,
                           seo: item.seo,
                         }).score
@@ -653,6 +690,12 @@ export default function AdminInsightsPage() {
                     </div>
                   </div>
 
+                  {item.status === 'scheduled' && item.scheduledAt && (
+                    <p className="mt-2 inline-flex w-fit rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                      Jadwal tayang: {formatScheduledDateTimeLabel(item.scheduledAt)}
+                    </p>
+                  )}
+
                   <h2 className="mt-3 line-clamp-2 font-display text-lg font-bold text-navy group-hover:text-blue">
                     {item.title}
                   </h2>
@@ -672,6 +715,11 @@ export default function AdminInsightsPage() {
 
   // STAGE 2: READ-ONLY DETAIL VIEW
   if (viewMode === 'detail' && matchedInsight) {
+    const detailIsLiveNow = isInsightLiveNow(matchedInsight.status, matchedInsight.scheduledAt)
+    const sanitizedDetailHtml = sanitizeInsightHtml(
+      resolveInsightContentHtml(matchedInsight.contentHtml, matchedInsight.bodyBlocks),
+    )
+
     return (
       <div className="space-y-6">
         <AdminDetailActionBar
@@ -702,7 +750,7 @@ export default function AdminInsightsPage() {
                 <AdminIcon name="copy" />
                 <span>Duplikat</span>
               </button>
-              {matchedInsight.status === 'published' && (
+              {detailIsLiveNow && (
                 <Link
                   to={`/insights/${matchedInsight.slug}`}
                   target="_blank"
@@ -747,6 +795,11 @@ export default function AdminInsightsPage() {
           <div className="space-y-6 p-6 sm:p-8">
             <div className="flex flex-wrap items-center gap-2.5">
               <AdminStatusBadge status={matchedInsight.status} />
+              {matchedInsight.status === 'scheduled' && matchedInsight.scheduledAt && (
+                <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-semibold text-indigo-700">
+                  Jadwal: {formatScheduledDateTimeLabel(matchedInsight.scheduledAt)}
+                </span>
+              )}
               <span className="rounded-full bg-ice px-3 py-1 text-[11px] font-semibold text-blue">
                 {matchedInsight.category}
               </span>
@@ -770,41 +823,15 @@ export default function AdminInsightsPage() {
               <p className="mt-2.5 max-w-3xl text-base leading-[1.65] text-slate">{matchedInsight.excerpt}</p>
             </div>
 
-            <div className="space-y-5 border-t border-line/70 pt-6">
-              {matchedInsight.bodyBlocks.map((block) => {
-                if (block.type === 'lead') {
-                  return (
-                    <p key={block.id} className="text-lg font-medium leading-[1.6] text-navy">
-                      {block.text}
-                    </p>
-                  )
-                }
-                if (block.type === 'heading') {
-                  return (
-                    <h3
-                      key={block.id}
-                      className={`pt-3 font-display font-bold text-navy ${block.level === 3 ? 'text-lg' : 'text-xl'}`}
-                    >
-                      {block.text}
-                    </h3>
-                  )
-                }
-                if (block.type === 'quote') {
-                  return (
-                    <blockquote
-                      key={block.id}
-                      className="rounded-r-2xl border-l-[3px] border-blue bg-ice/60 px-6 py-4 font-display text-lg font-semibold text-navy"
-                    >
-                      {block.text}
-                    </blockquote>
-                  )
-                }
-                return (
-                  <p key={block.id} className="text-sm leading-[1.7] text-slate">
-                    {block.text}
-                  </p>
-                )
-              })}
+            <div className="border-t border-line/70 pt-6">
+              {sanitizedDetailHtml ? (
+                <div
+                  className="insight-prose max-w-none text-sm leading-[1.75] text-slate"
+                  dangerouslySetInnerHTML={{ __html: sanitizedDetailHtml }}
+                />
+              ) : (
+                <p className="text-sm italic text-slate">Belum ada isi artikel.</p>
+              )}
             </div>
           </div>
         </article>
@@ -816,6 +843,7 @@ export default function AdminInsightsPage() {
             slug: matchedInsight.slug,
             excerpt: matchedInsight.excerpt,
             coverImageUrl: matchedInsight.coverImageUrl,
+            contentHtml: matchedInsight.contentHtml,
             bodyBlocks: matchedInsight.bodyBlocks,
             seo: detailSeo,
           })
@@ -874,7 +902,7 @@ export default function AdminInsightsPage() {
       (form.title.trim() ? 0 : 1) +
       (form.slug.trim() ? 0 : 1) +
       (form.excerpt.trim() ? 0 : 1),
-    body: form.bodyBlocks.some((b) => b.text.trim().length > 0) ? 0 : 1,
+    body: hasMeaningfulRichText(form.contentHtml) ? 0 : 1,
     seo: seoAnalysis.checks.filter((c) => c.group === 'seo' && c.status === 'poor').length,
   }
 
@@ -1070,8 +1098,15 @@ export default function AdminInsightsPage() {
                 options={STATUS_OPTIONS}
                 value={form.status}
                 onChange={(status) => setForm((p) => ({ ...p, status }))}
-                columns={3}
+                columns={4}
               />
+              {form.status === 'scheduled' && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-900">
+                  Artikel dijadwalkan tayang otomatis pada{' '}
+                  <strong>{formatScheduledDateTimeLabel(form.scheduledAt) || 'tanggal & jam yang dipilih di bawah'}</strong>{' '}
+                  (waktu lokal perangkat Anda). Artikel belum akan muncul di halaman publik maupun dikirim ke subscriber Newsletter sebelum waktu tersebut tiba.
+                </div>
+              )}
               {matchedInsight && (
                 <InsightNewsletterStatusCard
                   insight={matchedInsight}
@@ -1171,16 +1206,49 @@ export default function AdminInsightsPage() {
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="ins-date" className="text-xs font-semibold text-navy">
-                    Tanggal Terbit
+                    Tanggal Terbit {form.status === 'scheduled' ? '(Jadwal Tayang)' : ''}
                   </label>
-                  <input
-                    id="ins-date"
-                    required
-                    value={form.publishedDate}
-                    onChange={(e) => setForm((p) => ({ ...p, publishedDate: e.target.value }))}
-                    placeholder="06 May 2025"
-                    className={ADMIN_INPUT_CLASS}
-                  />
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      id="ins-date"
+                      type="date"
+                      required
+                      value={scheduleDateInput}
+                      onClick={(e) => {
+                        try {
+                          e.currentTarget.showPicker?.()
+                        } catch {
+                          // Fallback gracefully if showPicker is blocked
+                        }
+                      }}
+                      onChange={(e) => handleDateOrTimeChange(e.target.value, scheduleTimeInput)}
+                      className={`${ADMIN_INPUT_CLASS} cursor-pointer`}
+                    />
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="ins-time" className="sr-only">
+                        Jam Posting
+                      </label>
+                      <input
+                        id="ins-time"
+                        type="time"
+                        aria-label="Jam Posting"
+                        value={scheduleTimeInput}
+                        onClick={(e) => {
+                          try {
+                            e.currentTarget.showPicker?.()
+                          } catch {
+                            // Ignore if unsupported
+                          }
+                        }}
+                        onChange={(e) => handleDateOrTimeChange(scheduleDateInput, e.target.value)}
+                        className={`${ADMIN_INPUT_CLASS} cursor-pointer`}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate">
+                    Tampil di web sebagai: <span className="font-semibold text-navy">{form.publishedDate || '-'}</span>
+                    {form.status === 'scheduled' ? ` · Pukul ${scheduleTimeInput}` : ''}
+                  </p>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -1223,9 +1291,23 @@ export default function AdminInsightsPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ins-read-time" className="text-xs font-semibold text-navy">
-                    Estimasi Baca
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="ins-read-time" className="text-xs font-semibold text-navy">
+                      Estimasi Baca
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          readTime: `${seoAnalysis.metrics.estimatedReadMinutes} min read`,
+                        }))
+                      }
+                      className="text-[11px] font-semibold text-blue hover:underline"
+                    >
+                      Hitung Otomatis (~{seoAnalysis.metrics.estimatedReadMinutes} mnt)
+                    </button>
+                  </div>
                   <input
                     id="ins-read-time"
                     value={form.readTime ?? ''}
@@ -1233,6 +1315,9 @@ export default function AdminInsightsPage() {
                     placeholder="4 min read"
                     className={ADMIN_INPUT_CLASS}
                   />
+                  <p className="text-[11px] text-slate">
+                    Perkiraan waktu baca bagi pengunjung (otomatis terhitung dari jumlah kata).
+                  </p>
                 </div>
 
                 <div className="flex flex-col gap-1.5 sm:col-span-2">
@@ -1258,92 +1343,30 @@ export default function AdminInsightsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
               <div>
                 <h3 className="font-display text-xl font-bold text-navy">Isi Artikel</h3>
-                <p className="text-xs text-slate">
-                  {seoAnalysis.metrics.wordCount} kata · ~{seoAnalysis.metrics.estimatedReadMinutes} menit baca
+                <p className="mt-0.5 text-xs text-slate">
+                  {seoAnalysis.metrics.wordCount} kata · ~{seoAnalysis.metrics.estimatedReadMinutes} menit baca · Tulis utuh dalam satu editor seperti WordPress
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    { type: 'lead', label: '+ Pembuka' },
-                    { type: 'heading', label: '+ Subjudul' },
-                    { type: 'paragraph', label: '+ Paragraf' },
-                    { type: 'quote', label: '+ Kutipan' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.type}
-                    type="button"
-                    onClick={() => addBlock(item.type)}
-                    className="inline-flex min-h-10 items-center rounded-full border border-line bg-white px-4 text-xs font-semibold text-navy transition hover:border-navy"
-                  >
-                    {item.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-ice px-3 py-1 text-[11px] font-semibold text-navy">
+                  {seoAnalysis.metrics.headingCount} Subjudul (H2/H3)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditorTab('seo')}
+                  className="inline-flex min-h-9 items-center rounded-full border border-blue/35 bg-soft/45 px-3.5 text-xs font-semibold text-blue transition hover:border-blue hover:bg-soft"
+                >
+                  Skor SEO: {seoAnalysis.score}/100 →
+                </button>
               </div>
             </div>
 
-            <div className="space-y-4">
-            {form.bodyBlocks.map((block, idx) => (
-              <div key={block.id} className="space-y-3 rounded-2xl border border-line/50 bg-ice/65 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-soft font-display text-xs font-bold text-blue">
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <span className="text-xs font-semibold capitalize text-navy">{block.type}</span>
-                    {block.type === 'heading' && (
-                      <select
-                        aria-label="Heading level"
-                        value={block.level}
-                        onChange={(e) => updateBlock(idx, { level: Number(e.target.value) as 2 | 3 })}
-                        className="min-h-11 rounded-xl border border-line bg-white px-3 text-base lg:text-xs"
-                      >
-                        <option value={2}>H2</option>
-                        <option value={3}>H3</option>
-                      </select>
-                    )}
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => moveBlock(idx, -1)}
-                      disabled={idx === 0}
-                      aria-label={`Move block ${idx + 1} up`}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line bg-white text-xs font-semibold text-navy hover:border-navy disabled:opacity-40"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveBlock(idx, 1)}
-                      disabled={idx === form.bodyBlocks.length - 1}
-                      aria-label={`Move block ${idx + 1} down`}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line bg-white text-xs font-semibold text-navy hover:border-navy disabled:opacity-40"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeBlock(idx)}
-                      className="inline-flex min-h-11 items-center rounded-full border border-danger/35 bg-white px-4 text-xs font-semibold text-danger hover:border-danger"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-
-                <textarea
-                  aria-label={`Teks blok ${idx + 1}`}
-                  rows={block.type === 'heading' ? 1 : 3}
-                  value={block.text}
-                  onChange={(e) => updateBlock(idx, { text: e.target.value })}
-                  className={ADMIN_TEXTAREA_CLASS}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
+            <AdminRichTextEditor
+              editorKey={matchedInsight ? `edit-${matchedInsight.id}` : 'create-new'}
+              value={form.contentHtml}
+              onChange={(nextHtml) => setForm((p) => ({ ...p, contentHtml: nextHtml }))}
+            />
+          </section>
         )}
 
         {showSeo && (

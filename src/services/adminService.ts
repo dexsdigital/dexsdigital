@@ -11,6 +11,7 @@ import type {
   AdminProject,
   AdminProjectInput,
   ContentBlock,
+  InsightPublishStatus,
   LeadStatus,
   NavItem,
   PageContentSlug,
@@ -19,7 +20,8 @@ import type {
   SocialLink,
 } from '@/types'
 import { DEFAULT_MOCKUP_FIT, sanitizeBackdropMeta, sanitizeBackdropText, sanitizeMockupFit } from '@/utils/homography'
-import { sanitizeInsightSeoConfig } from '@/utils/insightSeoAnalyzer'
+import { htmlToBodyBlocks, resolveInsightContentHtml, sanitizeInsightHtml } from '@/utils/insightRichText'
+import { sanitizeInsightSeoConfig, sanitizeInsightSeoConfigForSave } from '@/utils/insightSeoAnalyzer'
 import { normalizeSocialLinks, normalizeWhatsappNumberValue } from '@/utils/contentNormalization'
 import { classifyLeadSource, isNewsletterLead } from '@/utils/leadClassification'
 import type { Database, Json } from '@/types/database'
@@ -118,11 +120,14 @@ function mapProject(row: ProjectRow): AdminProject {
 
 function mapInsight(row: InsightRow): AdminInsight {
   const seo = sanitizeInsightSeoConfig((row as { seo_config?: unknown }).seo_config)
+  const bodyBlocks = Array.isArray(row.body_blocks) ? (row.body_blocks as unknown as ContentBlock[]) : []
+  const contentHtml = resolveInsightContentHtml((row as { content_html?: string | null }).content_html, bodyBlocks)
   return {
     id: row.id,
     slug: row.slug,
     category: row.category,
     publishedDate: row.published_date,
+    scheduledAt: (row as { scheduled_at?: string | null }).scheduled_at ?? null,
     title: row.title,
     excerpt: row.excerpt,
     tone: seo.tone ?? 'visual-blue',
@@ -130,7 +135,8 @@ function mapInsight(row: InsightRow): AdminInsight {
     authorName: row.author_name || 'Dexs Editorial Team',
     authorRole: row.author_role || 'Strategy & Growth Team',
     readTime: row.read_time || '4 min read',
-    bodyBlocks: Array.isArray(row.body_blocks) ? (row.body_blocks as unknown as ContentBlock[]) : [],
+    contentHtml,
+    bodyBlocks,
     seo,
     newsletterSentAt: (row as { newsletter_sent_at?: string | null }).newsletter_sent_at ?? null,
     status: row.status,
@@ -502,6 +508,10 @@ export async function listAllInsights(): Promise<AdminInsight[]> {
 
 export async function saveInsight(input: AdminInsightInput): Promise<AdminInsight> {
   const client = getClient()
+  const cleanHtml = sanitizeInsightHtml(input.contentHtml)
+  const derivedBlocks = cleanHtml ? htmlToBodyBlocks(cleanHtml) : input.bodyBlocks
+  const resolvedScheduledAt = input.status === 'scheduled' && input.scheduledAt ? input.scheduledAt : null
+
   const basePayload = {
     slug: input.slug.trim(),
     category: input.category.trim(),
@@ -512,31 +522,31 @@ export async function saveInsight(input: AdminInsightInput): Promise<AdminInsigh
     author_name: input.authorName?.trim() || 'Dexs Editorial Team',
     author_role: input.authorRole?.trim() || 'Strategy & Growth Team',
     read_time: input.readTime?.trim() || '4 min read',
-    body_blocks: input.bodyBlocks as unknown as Json,
+    body_blocks: derivedBlocks as unknown as Json,
     status: input.status,
     sort_order: input.sortOrder,
   }
-  const sanitizedSeo = sanitizeInsightSeoConfig({
+  const sanitizedSeo = sanitizeInsightSeoConfigForSave({
     ...input.seo,
     tone: input.tone ?? input.seo?.tone,
   })
-  const payloadWithSeo = {
+  const fullPayload = {
     ...basePayload,
+    scheduled_at: resolvedScheduledAt,
+    content_html: cleanHtml,
     seo_config: sanitizedSeo as unknown as Json,
   }
 
-  if (input.id) {
-    let res = await client.from('insights').update(payloadWithSeo).eq('id', input.id).select('*').single()
-    if (res.error && res.error.message.includes('seo_config')) {
-      res = await client.from('insights').update(basePayload).eq('id', input.id).select('*').single()
+  const persistInsightRow = async (record: typeof fullPayload | typeof basePayload) => {
+    if (input.id) {
+      return client.from('insights').update(record).eq('id', input.id).select('*').single()
     }
-    if (res.error) throw formatAdminMutationError(res.error.message, 'artikel', basePayload.slug)
-    return mapInsight(res.data)
+    return client.from('insights').insert(record).select('*').single()
   }
 
-  let res = await client.from('insights').insert(payloadWithSeo).select('*').single()
-  if (res.error && res.error.message.includes('seo_config')) {
-    res = await client.from('insights').insert(basePayload).select('*').single()
+  let res = await persistInsightRow(fullPayload)
+  if (res.error && /seo_config|content_html|scheduled_at/i.test(res.error.message)) {
+    res = await persistInsightRow(basePayload)
   }
   if (res.error) throw formatAdminMutationError(res.error.message, 'artikel', basePayload.slug)
   return mapInsight(res.data)
@@ -548,9 +558,17 @@ export async function deleteInsight(id: string): Promise<void> {
   if (error) throw formatAdminMutationError(error.message, 'artikel')
 }
 
-export async function updateInsightStatus(id: string, status: PublishStatus): Promise<AdminInsight> {
+export async function updateInsightStatus(
+  id: string,
+  status: InsightPublishStatus,
+  scheduledAt?: string | null,
+): Promise<AdminInsight> {
   const client = getClient()
-  const { data, error } = await client.from('insights').update({ status }).eq('id', id).select('*').single()
+  const patch: Database['public']['Tables']['insights']['Update'] = {
+    status,
+    ...(scheduledAt !== undefined ? { scheduled_at: status === 'scheduled' ? scheduledAt : null } : {}),
+  }
+  const { data, error } = await client.from('insights').update(patch).eq('id', id).select('*').single()
   if (error) throw formatAdminMutationError(error.message, 'artikel')
   return mapInsight(data)
 }
@@ -633,6 +651,7 @@ export async function duplicateInsight(id: string): Promise<AdminInsight> {
     slug: `${original.slug}-copy-${suffix}`,
     category: original.category,
     publishedDate: original.publishedDate,
+    scheduledAt: null,
     title: `${original.title} (Copy)`,
     excerpt: original.excerpt,
     tone: original.tone ?? original.seo?.tone ?? 'visual-blue',
@@ -640,6 +659,7 @@ export async function duplicateInsight(id: string): Promise<AdminInsight> {
     authorName: original.authorName,
     authorRole: original.authorRole,
     readTime: original.readTime,
+    contentHtml: original.contentHtml,
     bodyBlocks: original.bodyBlocks.map((b) => ({ ...b })),
     seo: sanitizeInsightSeoConfig(original.seo),
     status: 'draft',

@@ -6,6 +6,7 @@ import type {
   InsightSeoConfig,
   ProjectTone,
 } from '@/types'
+import { extractRichTextStats } from '@/utils/insightRichText'
 
 const VALID_TONES = new Set<ProjectTone>(['visual-blue', 'visual-cream', 'visual-navy', 'visual-violet'])
 
@@ -50,18 +51,33 @@ export function sanitizeInsightSeoConfig(raw: unknown): InsightSeoConfig {
 
   return {
     tone: VALID_TONES.has(toneRaw) ? toneRaw : 'visual-blue',
-    focusKeyword: typeof obj.focusKeyword === 'string' ? obj.focusKeyword.trim() : '',
+    // IMPORTANT: Keep raw user input (including trailing spaces) so controlled inputs never strip Spacebar keystrokes while typing.
+    focusKeyword: typeof obj.focusKeyword === 'string' ? obj.focusKeyword : '',
     relatedKeywords,
-    seoTitle: typeof obj.seoTitle === 'string' ? obj.seoTitle.trim() : '',
-    metaDescription: typeof obj.metaDescription === 'string' ? obj.metaDescription.trim() : '',
-    coverImageAlt: typeof obj.coverImageAlt === 'string' ? obj.coverImageAlt.trim() : '',
-    ogTitle: typeof obj.ogTitle === 'string' ? obj.ogTitle.trim() : '',
-    ogDescription: typeof obj.ogDescription === 'string' ? obj.ogDescription.trim() : '',
+    seoTitle: typeof obj.seoTitle === 'string' ? obj.seoTitle : '',
+    metaDescription: typeof obj.metaDescription === 'string' ? obj.metaDescription : '',
+    coverImageAlt: typeof obj.coverImageAlt === 'string' ? obj.coverImageAlt : '',
+    ogTitle: typeof obj.ogTitle === 'string' ? obj.ogTitle : '',
+    ogDescription: typeof obj.ogDescription === 'string' ? obj.ogDescription : '',
     ogImageUrl: typeof obj.ogImageUrl === 'string' && obj.ogImageUrl.trim() ? obj.ogImageUrl.trim() : null,
-    canonicalUrl: typeof obj.canonicalUrl === 'string' ? obj.canonicalUrl.trim() : '',
+    canonicalUrl: typeof obj.canonicalUrl === 'string' ? obj.canonicalUrl : '',
     robots: VALID_ROBOTS.has(robotsRaw) ? robotsRaw : 'index, follow',
     schemaType: VALID_SCHEMAS.has(schemaRaw) ? schemaRaw : 'Article',
     faqItems,
+  }
+}
+
+export function sanitizeInsightSeoConfigForSave(raw: unknown): InsightSeoConfig {
+  const base = sanitizeInsightSeoConfig(raw)
+  return {
+    ...base,
+    focusKeyword: (base.focusKeyword ?? '').trim(),
+    seoTitle: (base.seoTitle ?? '').trim(),
+    metaDescription: (base.metaDescription ?? '').trim(),
+    coverImageAlt: (base.coverImageAlt ?? '').trim(),
+    ogTitle: (base.ogTitle ?? '').trim(),
+    ogDescription: (base.ogDescription ?? '').trim(),
+    canonicalUrl: (base.canonicalUrl ?? '').trim(),
   }
 }
 
@@ -160,7 +176,8 @@ export interface AnalyzeInsightSeoInput {
   slug: string
   excerpt: string
   coverImageUrl?: string | null
-  bodyBlocks: ContentBlock[]
+  contentHtml?: string | null
+  bodyBlocks?: ContentBlock[]
   seo?: InsightSeoConfig
 }
 
@@ -172,31 +189,27 @@ export function analyzeInsightSeo(input: AnalyzeInsightSeoInput): InsightSeoAnal
   const relatedKeywords = (seo.relatedKeywords ?? []).map(normalizePhrase).filter(Boolean)
 
   const blocks = Array.isArray(input.bodyBlocks) ? input.bodyBlocks : []
-  const bodyTexts = blocks.map((b) => b.text ?? '')
-  const fullBodyText = bodyTexts.join('\n')
+  const richStats = extractRichTextStats(input.contentHtml, blocks)
+  const fullBodyText = richStats.plainText
   const combinedWordText = [input.title, input.excerpt, fullBodyText].filter(Boolean).join(' ')
   const words = splitWords(fullBodyText)
   const wordCount = words.length > 0 ? words.length : splitWords(combinedWordText).length
   const estimatedReadMinutes = Math.max(1, Math.ceil(wordCount / 180))
 
-  const headingBlocks = blocks.filter((b) => b.type === 'heading' && b.text.trim().length > 0)
-  const introBlock =
-    blocks.find((b) => b.type === 'lead' && b.text.trim().length > 0) ??
-    blocks.find((b) => (b.type === 'paragraph' || b.type === 'quote') && b.text.trim().length > 0)
-
-  const paragraphWordCounts = blocks
-    .filter((b) => b.type === 'paragraph' || b.type === 'lead')
-    .map((b) => splitWords(b.text).length)
+  const headingTexts = richStats.headings
+  const introText = richStats.introText
+  const paragraphWordCounts = richStats.paragraphWordCounts
   const longestParagraphWords = paragraphWordCounts.length ? Math.max(...paragraphWordCounts) : 0
 
-  const sentences = fullBodyText
-    .split(/[.!?]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
+  const sentences = richStats.sentences
   const totalSentenceWords = sentences.reduce((sum, s) => sum + splitWords(s).length, 0)
   const avgWordsPerSentence = sentences.length > 0 ? Math.round((totalSentenceWords / sentences.length) * 10) / 10 : 0
 
-  const links = detectLinks(fullBodyText)
+  const textLinks = detectLinks(fullBodyText)
+  const links = {
+    internal: Math.max(richStats.internalLinks, textLinks.internal),
+    external: Math.max(richStats.externalLinks, textLinks.external),
+  }
   const seoTitleLength = effectiveTitle.length
   const metaDescLength = effectiveDescription.length
 
@@ -296,7 +309,7 @@ export function analyzeInsightSeo(input: AnalyzeInsightSeoInput): InsightSeoAnal
 
   // 5. Focus keyword in intro paragraph
   if (focusKeyword) {
-    const inIntro = Boolean(introBlock && normalizePhrase(introBlock.text).includes(focusKeyword))
+    const inIntro = Boolean(introText && normalizePhrase(introText).includes(focusKeyword))
     checks.push({
       id: 'kw-intro',
       group: 'seo',
@@ -304,13 +317,13 @@ export function analyzeInsightSeo(input: AnalyzeInsightSeoInput): InsightSeoAnal
       title: inIntro ? 'Kata kunci muncul di paragraf pembuka' : 'Kata kunci belum muncul di paragraf awal',
       detail: inIntro
         ? 'Pembaca dan Google langsung melihat topik utama sejak kalimat pertama.'
-        : 'Sebutkan kata kunci utama pada blok pembuka (Lead / paragraf pertama).',
+        : 'Sebutkan kata kunci utama pada paragraf pembuka pertama agar langsung terbaca pembaca dan Google.',
     })
   }
 
   // 6. Focus keyword in subheading
   if (focusKeyword) {
-    const inHeading = headingBlocks.some((b) => normalizePhrase(b.text).includes(focusKeyword))
+    const inHeading = headingTexts.some((txt) => normalizePhrase(txt).includes(focusKeyword))
     checks.push({
       id: 'kw-heading',
       group: 'seo',
@@ -318,7 +331,7 @@ export function analyzeInsightSeo(input: AnalyzeInsightSeoInput): InsightSeoAnal
       title: inHeading ? 'Kata kunci hadir di Subjudul (H2/H3)' : 'Tambahkan kata kunci di salah satu Subjudul',
       detail: inHeading
         ? 'Struktur subjudul membantu mempertegas topik artikel di mata mesin pencari.'
-        : 'Sisipkan kata kunci utama atau variasinya pada minimal 1 blok Heading (H2/H3).',
+        : 'Sisipkan kata kunci utama atau variasinya pada minimal 1 subjudul Heading 2 / Heading 3.',
     })
   }
 
@@ -526,15 +539,15 @@ export function analyzeInsightSeo(input: AnalyzeInsightSeoInput): InsightSeoAnal
   }
 
   // 14. Readability: Subheadings
-  if (headingBlocks.length >= 2) {
+  if (headingTexts.length >= 2) {
     checks.push({
       id: 'headings',
       group: 'readability',
       status: 'good',
-      title: `Struktur subjudul rapi (${headingBlocks.length} Heading H2/H3)`,
+      title: `Struktur subjudul rapi (${headingTexts.length} Heading H2/H3)`,
       detail: 'Pembaca mudah memindai poin penting di halaman artikel.',
     })
-  } else if (headingBlocks.length === 1) {
+  } else if (headingTexts.length === 1) {
     checks.push({
       id: 'headings',
       group: 'readability',
@@ -548,7 +561,7 @@ export function analyzeInsightSeo(input: AnalyzeInsightSeoInput): InsightSeoAnal
       group: 'readability',
       status: 'poor',
       title: 'Belum ada Subjudul (Heading H2/H3)',
-      detail: 'Pecah bagian pembahasan memakai blok Heading agar mudah dibaca di layar HP.',
+      detail: 'Pecah bagian pembahasan memakai Heading 2 atau Heading 3 di toolbar editor agar mudah dibaca di layar HP.',
     })
   }
 
@@ -588,7 +601,7 @@ export function analyzeInsightSeo(input: AnalyzeInsightSeoInput): InsightSeoAnal
     metrics: {
       wordCount,
       estimatedReadMinutes,
-      headingCount: headingBlocks.length,
+      headingCount: headingTexts.length,
       internalLinkCount: links.internal,
       externalLinkCount: links.external,
       seoTitleLength,

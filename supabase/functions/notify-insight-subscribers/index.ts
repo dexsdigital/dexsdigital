@@ -18,6 +18,7 @@ interface InsightRecord {
   slug: string
   category?: string
   published_date?: string
+  scheduled_at?: string | null
   title: string
   excerpt?: string
   cover_image_url?: string | null
@@ -25,6 +26,15 @@ interface InsightRecord {
   read_time?: string | null
   status: string
   newsletter_sent_at?: string | null
+}
+
+function isInsightReadyForBroadcast(record: InsightRecord, nowMs = Date.now()): boolean {
+  if (record.status === 'published') return true
+  if (record.status === 'scheduled' && record.scheduled_at) {
+    const ts = Date.parse(record.scheduled_at)
+    return Number.isFinite(ts) && ts <= nowMs
+  }
+  return false
 }
 
 interface AdminUserRow {
@@ -294,7 +304,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     const insightRes = await serviceFetch(
-      `/rest/v1/insights?id=eq.${encodeURIComponent(insightId)}&select=id,slug,category,published_date,title,excerpt,cover_image_url,author_name,read_time,status,newsletter_sent_at&limit=1`,
+      `/rest/v1/insights?id=eq.${encodeURIComponent(insightId)}&select=id,slug,category,published_date,scheduled_at,title,excerpt,cover_image_url,author_name,read_time,status,newsletter_sent_at&limit=1`,
     )
     if (!insightRes.ok) {
       return jsonResponse({ error: 'Gagal membaca data artikel.' }, 500)
@@ -304,8 +314,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!insight) {
       return jsonResponse({ error: 'Artikel tidak ditemukan.' }, 404)
     }
-    if (insight.status !== 'published') {
-      return jsonResponse({ error: 'Artikel harus berstatus Published sebelum dikirim ke subscriber Newsletter.' }, 400)
+    if (!isInsightReadyForBroadcast(insight)) {
+      const msg =
+        insight.status === 'scheduled'
+          ? 'Artikel masih terjadwal dan belum memasuki tanggal & jam tayang. Pengiriman diblokir agar tidak terkirim prematur.'
+          : 'Artikel harus berstatus Published sebelum dikirim ke subscriber Newsletter.'
+      return jsonResponse({ error: msg }, 400)
     }
   } else {
     // 2. Mode Database Webhook
@@ -326,8 +340,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     const rec = payload.record
     const prevStatus = payload.old_record?.status
-    if (rec.status !== 'published') {
-      return jsonResponse({ skipped: true, reason: 'Insight is not published' }, 200)
+    if (!isInsightReadyForBroadcast(rec)) {
+      return jsonResponse({ skipped: true, reason: 'Insight is not live/published yet (scheduled or draft)' }, 200)
     }
     if (rec.newsletter_sent_at) {
       return jsonResponse({ skipped: true, reason: 'Newsletter already dispatched for this article' }, 200)

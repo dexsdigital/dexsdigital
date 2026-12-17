@@ -191,10 +191,12 @@ export interface InsightArticle {
   authorName?: string
   authorRole?: string
   readTime?: string
+  scheduledAt?: string | null
   seo?: InsightSeoConfig
 }
 
 export interface InsightDetail extends InsightArticle {
+  contentHtml?: string
   bodyBlocks: ContentBlock[]
   related: InsightArticle[]
 }
@@ -458,6 +460,7 @@ export interface LeadSubmissionResponse {
 
 export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'archived'
 export type PublishStatus = 'draft' | 'published' | 'archived'
+export type InsightPublishStatus = 'draft' | 'published' | 'scheduled' | 'archived'
 export interface WorkPageData {
   hero: { eyebrow: string; title: string; text: string }
   ctaTitle: string
@@ -601,6 +604,7 @@ export interface AdminInsight {
   slug: string
   category: string
   publishedDate: string
+  scheduledAt?: string | null
   title: string
   excerpt: string
   tone?: ProjectTone
@@ -608,10 +612,11 @@ export interface AdminInsight {
   authorName: string
   authorRole: string
   readTime: string
+  contentHtml: string
   bodyBlocks: ContentBlock[]
   seo?: InsightSeoConfig
   newsletterSentAt: string | null
-  status: PublishStatus
+  status: InsightPublishStatus
   sortOrder: number
   createdAt: string
   updatedAt: string
@@ -622,6 +627,7 @@ export interface AdminInsightInput {
   slug: string
   category: string
   publishedDate: string
+  scheduledAt?: string | null
   title: string
   excerpt: string
   tone?: ProjectTone
@@ -629,9 +635,10 @@ export interface AdminInsightInput {
   authorName?: string
   authorRole?: string
   readTime?: string
+  contentHtml: string
   bodyBlocks: ContentBlock[]
   seo?: InsightSeoConfig
-  status: PublishStatus
+  status: InsightPublishStatus
   sortOrder: number
 }
 

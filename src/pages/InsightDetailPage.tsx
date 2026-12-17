@@ -1,10 +1,11 @@
-import { type ReactNode, useMemo } from 'react'
-import { Link, useLoaderData } from 'react-router'
+import { useEffect, useMemo, useRef } from 'react'
+import { Link, useLoaderData, useNavigate } from 'react-router'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import { usePageMeta } from '@/hooks/usePageMeta'
 import { localizeInsightCategory, localizeInsightDetail, localizeReadTimeLabel, useLanguage } from '@/i18n'
 import type { InsightDetail } from '@/types'
 import { getAuthorInitials, resolveReadTime } from '@/utils/insightMeta'
+import { extractHeadingsFromHtml, resolveInsightContentHtml } from '@/utils/insightRichText'
 import { resolveMediaUrl } from '@/utils/mediaUrl'
 import { InsightArticleCard } from '@/components/insights/InsightArticleCard'
 import { ArrowIcon } from '@/components/ui/ArrowIcon'
@@ -13,50 +14,11 @@ import { ReadingProgressBar } from '@/components/ui/ReadingProgressBar'
 import { SectionTitle } from '@/components/ui/SectionTitle'
 import NotFoundPage from './NotFoundPage'
 
-function renderInlineLinks(text: string): ReactNode {
-  const regex = /\[([^\]]+)\]\(([^)]+)\)/g
-  const parts: ReactNode[] = []
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index))
-    }
-    const label = match[1]
-    const href = match[2].trim()
-    if (href.startsWith('/')) {
-      parts.push(
-        <Link key={`${match.index}-${href}`} to={href} className="font-semibold text-blue underline underline-offset-4 hover:text-navy">
-          {label}
-        </Link>,
-      )
-    } else if (/^https?:\/\//i.test(href)) {
-      parts.push(
-        <a
-          key={`${match.index}-${href}`}
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-semibold text-blue underline underline-offset-4 hover:text-navy"
-        >
-          {label}
-        </a>,
-      )
-    } else {
-      parts.push(match[0])
-    }
-    lastIndex = regex.lastIndex
-  }
-
-  if (parts.length === 0) return text
-  if (lastIndex < text.length) parts.push(text.slice(lastIndex))
-  return parts
-}
-
 export default function InsightDetailPage() {
   const rawArticle = useLoaderData() as InsightDetail | null
   const { lang, t } = useLanguage()
+  const navigate = useNavigate()
+  const proseRef = useRef<HTMLDivElement>(null)
   const article = rawArticle ? localizeInsightDetail(rawArticle, lang) : null
   const seo = article?.seo
 
@@ -113,6 +75,30 @@ export default function InsightDetailPage() {
   })
   const { copied, copy } = useCopyFeedback()
 
+  const resolvedHtml = useMemo(
+    () => (article ? resolveInsightContentHtml(article.contentHtml, article.bodyBlocks) : ''),
+    [article],
+  )
+  const tocHeadings = useMemo(() => extractHeadingsFromHtml(resolvedHtml), [resolvedHtml])
+
+  // Intercept internal relative links inside rendered rich text so SPA routing stays instant
+  useEffect(() => {
+    const el = proseRef.current
+    if (!el) return
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      const anchor = target?.closest('a[href]') as HTMLAnchorElement | null
+      if (!anchor) return
+      const href = anchor.getAttribute('href') ?? ''
+      if (href.startsWith('/')) {
+        event.preventDefault()
+        navigate(href)
+      }
+    }
+    el.addEventListener('click', onClick)
+    return () => el.removeEventListener('click', onClick)
+  }, [navigate, resolvedHtml])
+
   if (!article) {
     return <NotFoundPage />
   }
@@ -120,10 +106,9 @@ export default function InsightDetailPage() {
   const authorName = article.authorName || 'Dexs Editorial Team'
   const authorRole = article.authorRole || 'Strategy & Growth Team'
   const readTime = localizeReadTimeLabel(
-    resolveReadTime(article.readTime, article.bodyBlocks, article.excerpt),
+    resolveReadTime(article.readTime, article.bodyBlocks, article.excerpt, resolvedHtml),
     lang,
   )
-  const headingBlocks = article.bodyBlocks.filter((block) => block.type === 'heading')
   const shareUrl = typeof window !== 'undefined' ? window.location.href : ''
 
   return (
@@ -230,62 +215,30 @@ export default function InsightDetailPage() {
       )}
 
       <section className="shell max-w-[820px] py-14 sm:py-20">
-        {headingBlocks.length >= 2 && (
+        {tocHeadings.length >= 2 && (
           <nav aria-label={t.insights.inThisArticle} className="mb-12 rounded-none bg-ice p-4 sm:p-5">
             <span className="block text-[11px] font-semibold tracking-[0.14em] text-blue uppercase">
               {t.insights.inThisArticle}
             </span>
             <div className="mt-3 flex flex-wrap gap-2">
-              {headingBlocks.map((block) => (
+              {tocHeadings.map((item) => (
                 <a
-                  key={block.id}
-                  href={`#${block.id}`}
+                  key={item.id}
+                  href={`#${item.id}`}
                   className="inline-flex min-h-9 items-center rounded-none border border-line/60 bg-white px-3.5 py-1.5 text-xs font-semibold text-navy transition hover:border-blue hover:text-blue"
                 >
-                  {block.text}
+                  {item.text}
                 </a>
               ))}
             </div>
           </nav>
         )}
 
-        <div>
-          {article.bodyBlocks.map((block) => {
-            if (block.type === 'lead') {
-              return (
-                <p key={block.id} className="text-xl leading-relaxed font-medium text-navy sm:text-2xl">
-                  {renderInlineLinks(block.text)}
-                </p>
-              )
-            }
-            if (block.type === 'heading') {
-              return (
-                <h2
-                  key={block.id}
-                  id={block.id}
-                  className="mt-14 mb-4 scroll-mt-24 font-display text-2xl font-bold text-navy sm:text-3xl"
-                >
-                  {block.text}
-                </h2>
-              )
-            }
-            if (block.type === 'quote') {
-              return (
-                <blockquote
-                  key={block.id}
-                  className="my-10 rounded-none border-l-4 border-blue bg-ice p-6 font-display text-xl leading-[1.45] font-semibold text-navy sm:p-8 sm:text-2xl"
-                >
-                  {block.text}
-                </blockquote>
-              )
-            }
-            return (
-              <p key={block.id} className="mt-5 text-base leading-[1.8] text-slate sm:text-[17px]">
-                {renderInlineLinks(block.text)}
-              </p>
-            )
-          })}
-        </div>
+        <div
+          ref={proseRef}
+          className="insight-prose"
+          dangerouslySetInnerHTML={{ __html: resolvedHtml }}
+        />
 
         <div className="mt-14 flex flex-col items-start justify-between gap-6 rounded-none bg-ice p-7 sm:flex-row sm:items-center sm:p-9">
           <div className="flex items-start gap-4">

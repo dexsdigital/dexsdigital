@@ -1061,8 +1061,12 @@ export function localizeInsightDetail(detail: InsightDetail, lang: SiteLang): In
   const blocks: ContentBlock[] = detail.bodyBlocks.map((b) =>
     PROTOTYPE_BLOCKS_IN[b.id] ? { ...b, text: PROTOTYPE_BLOCKS_IN[b.id] } : b,
   )
+  const isPrototypeContent =
+    detail.bodyBlocks.length > 0 &&
+    detail.bodyBlocks.every((b) => Boolean(PROTOTYPE_BLOCKS_IN[b.id]))
   return stripPeriodsInData({
     ...base,
+    contentHtml: isPrototypeContent ? undefined : detail.contentHtml,
     bodyBlocks: blocks,
     related: detail.related.map((r) => localizeInsightArticle(r, lang)),
   })

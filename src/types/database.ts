@@ -294,16 +294,18 @@ export interface Database {
           slug: string
           category: string
           published_date: string
+          scheduled_at?: string | null
           title: string
           excerpt: string
           cover_image_url: string | null
           author_name: string
           author_role: string
           read_time: string
+          content_html?: string | null
           body_blocks: Json
           seo_config?: Json | null
           newsletter_sent_at: string | null
-          status: 'draft' | 'published' | 'archived'
+          status: 'draft' | 'published' | 'scheduled' | 'archived'
           sort_order: number
           created_at: string
           updated_at: string
@@ -313,16 +315,18 @@ export interface Database {
           slug: string
           category: string
           published_date: string
+          scheduled_at?: string | null
           title: string
           excerpt: string
           cover_image_url?: string | null
           author_name?: string
           author_role?: string
           read_time?: string
+          content_html?: string
           body_blocks?: Json
           seo_config?: Json | null
           newsletter_sent_at?: string | null
-          status?: 'draft' | 'published' | 'archived'
+          status?: 'draft' | 'published' | 'scheduled' | 'archived'
           sort_order?: number
           created_at?: string
           updated_at?: string
@@ -332,16 +336,18 @@ export interface Database {
           slug?: string
           category?: string
           published_date?: string
+          scheduled_at?: string | null
           title?: string
           excerpt?: string
           cover_image_url?: string | null
           author_name?: string
           author_role?: string
           read_time?: string
+          content_html?: string
           body_blocks?: Json
           seo_config?: Json | null
           newsletter_sent_at?: string | null
-          status?: 'draft' | 'published' | 'archived'
+          status?: 'draft' | 'published' | 'scheduled' | 'archived'
           sort_order?: number
           created_at?: string
           updated_at?: string
