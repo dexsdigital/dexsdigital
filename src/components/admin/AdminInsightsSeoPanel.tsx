@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import type { AdminInsightInput, InsightSeoConfig } from '@/types'
-import { type InsightSeoAnalysis, sanitizeInsightSeoConfig } from '@/utils/insightSeoAnalyzer'
+import {
+  type InsightSeoAnalysis,
+  type InsightSeoCheckItem,
+  sanitizeInsightSeoConfig,
+} from '@/utils/insightSeoAnalyzer'
 import { resolveMediaUrl } from '@/utils/mediaUrl'
 import {
   ADMIN_CARD_CLASS,
@@ -48,6 +52,44 @@ function LengthProgressBar({
   )
 }
 
+function YoastCheckList({
+  title,
+  items,
+}: {
+  title: string
+  items: InsightSeoCheckItem[]
+}) {
+  if (items.length === 0) return null
+  return (
+    <div className="space-y-2">
+      <p className="text-[11px] font-bold tracking-wide text-navy uppercase">{title}</p>
+      <div className="space-y-1.5">
+        {items.map((item) => {
+          const pill =
+            item.status === 'good'
+              ? { label: 'Bagus', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' }
+              : item.status === 'improve'
+                ? { label: 'Perbaiki', cls: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' }
+                : { label: 'Kurang', cls: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' }
+
+          return (
+            <div key={item.id} className="rounded-xl border border-line/60 bg-ice/55 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pill.dot}`} aria-hidden="true" />
+                  <p className="text-xs font-bold text-navy">{item.title}</p>
+                </div>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${pill.cls}`}>{pill.label}</span>
+              </div>
+              <p className="mt-1 pl-4.5 text-[11px] leading-relaxed text-slate">{item.detail}</p>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export function AdminInsightsSeoPanel({
   form,
   analysis,
@@ -60,6 +102,7 @@ export function AdminInsightsSeoPanel({
   const seo = sanitizeInsightSeoConfig(form.seo)
   const [serpDevice, setSerpDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [relatedInput, setRelatedInput] = useState('')
+  const [indicatorTab, setIndicatorTab] = useState<'priority' | 'seo' | 'readability'>('priority')
 
   function updateSeo(patch: Partial<InsightSeoConfig>) {
     onChangeForm((prev) => ({
@@ -112,15 +155,41 @@ export function AdminInsightsSeoPanel({
         .filter((t) => t.length >= 2)
         .every((t) => slugLower.includes(t)))
 
+  const seoChecks = analysis.checks.filter((c) => c.group === 'seo')
+  const readabilityChecks = analysis.checks.filter((c) => c.group === 'readability')
+  const poorChecks = analysis.checks.filter((c) => c.status === 'poor')
+  const improveChecks = analysis.checks.filter((c) => c.status === 'improve')
+  const goodChecks = analysis.checks.filter((c) => c.status === 'good')
+  const priorityChecks = [...poorChecks, ...improveChecks]
   const resolvedTone = form.tone ?? seo.tone ?? 'visual-blue'
 
   return (
-    <div className="space-y-6">
-      {/* 1. Kata Kunci & Meta Google */}
-      <section className={`${ADMIN_CARD_CLASS} space-y-5 p-6 sm:p-8`}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
-          <h3 className="font-display text-xl font-bold text-navy">Pengaturan Kata Kunci &amp; Meta Google</h3>
+    <section className={`${ADMIN_CARD_CLASS} space-y-6 p-6 sm:p-8`} aria-label="SEO dan Pratinjau Google">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
+        <div>
+          <h3 className="font-display text-lg font-bold text-navy">SEO &amp; Pratinjau Google</h3>
+          <p className="mt-0.5 text-xs text-slate">
+            Atur Kata Kunci, Meta Google, pratinjau hasil pencarian Desktop/HP, dan indikator Merah/Kuning/Hijau.
+          </p>
         </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+            <span className="h-2 w-2 rounded-full bg-rose-500" aria-hidden="true" />
+            {poorChecks.length}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+            <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+            {improveChecks.length}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+            {goodChecks.length}
+          </span>
+        </div>
+      </div>
+
+      {/* 1. Kata Kunci & Meta Google */}
+      <div className="space-y-5">
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="flex flex-col gap-1.5">
@@ -272,17 +341,17 @@ export function AdminInsightsSeoPanel({
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* 2. Preview SERP & Sosmed */}
-      <section className={`${ADMIN_CARD_CLASS} space-y-5 p-6 sm:p-8`}>
+      {/* 2. Preview SERP Desktop / HP */}
+      <div className="space-y-4 border-t border-line/70 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-display text-lg font-bold text-navy">Pratinjau Google &amp; Sosmed</h3>
+          <h4 className="font-display text-sm font-bold text-navy">Pratinjau Google &amp; Sosmed</h4>
           <div className="flex gap-1.5 rounded-full bg-ice p-1">
             <button
               type="button"
               onClick={() => setSerpDevice('desktop')}
-              className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition ${
+              className={`min-h-8 rounded-full px-3 text-xs font-semibold transition ${
                 serpDevice === 'desktop' ? 'bg-navy text-white' : 'text-slate hover:text-navy'
               }`}
             >
@@ -291,7 +360,7 @@ export function AdminInsightsSeoPanel({
             <button
               type="button"
               onClick={() => setSerpDevice('mobile')}
-              className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition ${
+              className={`min-h-8 rounded-full px-3 text-xs font-semibold transition ${
                 serpDevice === 'mobile' ? 'bg-navy text-white' : 'text-slate hover:text-navy'
               }`}
             >
@@ -300,10 +369,10 @@ export function AdminInsightsSeoPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <div className="space-y-2">
             <p className="text-xs font-bold text-navy">Hasil Google ({serpDevice === 'desktop' ? 'Desktop' : 'HP'})</p>
-            <div className={`rounded-2xl border border-line bg-white p-5 shadow-xs ${serpDevice === 'mobile' ? 'max-w-[360px]' : 'w-full'}`}>
+            <div className={`rounded-2xl border border-line bg-white p-4 shadow-xs ${serpDevice === 'mobile' ? 'max-w-[360px]' : 'w-full'}`}>
               <div className="flex items-center gap-2 text-xs text-[#202124]">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-navy text-[10px] font-bold text-white">D</span>
                 <div className="min-w-0">
@@ -313,7 +382,7 @@ export function AdminInsightsSeoPanel({
                   </p>
                 </div>
               </div>
-              <p className="mt-2 font-sans text-lg leading-snug font-medium text-[#1a0dab] hover:underline">{serpTitleDisplay}</p>
+              <p className="mt-2 font-sans text-base leading-snug font-medium text-[#1a0dab] hover:underline sm:text-lg">{serpTitleDisplay}</p>
               <p className="mt-1 text-xs leading-relaxed text-[#4d5156]">{serpDescDisplay}</p>
             </div>
           </div>
@@ -331,14 +400,14 @@ export function AdminInsightsSeoPanel({
                 ) : (
                   <div className="flex h-full items-center justify-center">
                     <span
-                      className={`h-16 w-16 rounded-none border-[12px] ${
+                      className={`h-14 w-14 rounded-none border-[10px] ${
                         resolvedTone === 'visual-navy' ? 'border-blue' : 'border-navy/25'
                       }`}
                     />
                   </div>
                 )}
               </div>
-              <div className="space-y-1 border-t border-line/60 bg-ice/50 p-4">
+              <div className="space-y-1 border-t border-line/60 bg-ice/50 p-3.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate">dexsdigital.com</p>
                 <p className="line-clamp-1 font-display text-sm font-bold text-navy">{socialTitle}</p>
                 <p className="line-clamp-2 text-xs text-slate">{socialDesc}</p>
@@ -346,7 +415,64 @@ export function AdminInsightsSeoPanel({
             </div>
           </div>
         </div>
-      </section>
-    </div>
+      </div>
+
+      {/* 3. Indikator Yoast SEO (Merah / Kuning / Hijau) */}
+      <div className="space-y-4 border-t border-line/70 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-display text-sm font-bold text-navy">Indikator SEO &amp; Keterbacaan (Yoast Style)</h4>
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter indikator SEO">
+            {(
+              [
+                { id: 'priority', label: `Perlu Dibenahi (${priorityChecks.length})` },
+                { id: 'seo', label: `SEO Google (${seoChecks.length})` },
+                { id: 'readability', label: `Keterbacaan (${readabilityChecks.length})` },
+              ] as const
+            ).map((tab) => {
+              const active = indicatorTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setIndicatorTab(tab.id)}
+                  className={`inline-flex min-h-8 items-center rounded-full px-3 text-xs font-semibold transition ${
+                    active ? 'bg-navy text-white shadow-xs' : 'bg-ice text-slate hover:bg-soft/60 hover:text-navy'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {indicatorTab === 'priority' && (
+          <div className="space-y-3">
+            {priorityChecks.length === 0 ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs font-semibold text-emerald-800">
+                Semua indikator SEO &amp; keterbacaan sudah hijau.
+              </div>
+            ) : (
+              <YoastCheckList title="Prioritas Perbaikan" items={priorityChecks} />
+            )}
+            {goodChecks.length > 0 && (
+              <details className="rounded-xl border border-line/60 bg-white p-3">
+                <summary className="cursor-pointer text-xs font-bold text-emerald-700">
+                  Lihat {goodChecks.length} indikator yang sudah bagus (Hijau)
+                </summary>
+                <div className="mt-3">
+                  <YoastCheckList title="Sudah Optimal" items={goodChecks} />
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+
+        {indicatorTab === 'seo' && <YoastCheckList title="Analisis SEO Google" items={seoChecks} />}
+        {indicatorTab === 'readability' && <YoastCheckList title="Analisis Keterbacaan" items={readabilityChecks} />}
+      </div>
+    </section>
   )
 }

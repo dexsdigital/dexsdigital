@@ -22,11 +22,10 @@ interface ActiveFormatsState {
   bold: boolean
   italic: boolean
   underline: boolean
-  strike: boolean
   ul: boolean
   ol: boolean
   link: boolean
-  align: 'left' | 'center' | 'right' | 'justify'
+  align: 'left' | 'center' | 'right'
   fontFamily: string
   fontColor: string
 }
@@ -36,7 +35,6 @@ const DEFAULT_FORMATS: ActiveFormatsState = {
   bold: false,
   italic: false,
   underline: false,
-  strike: false,
   ul: false,
   ol: false,
   link: false,
@@ -45,14 +43,14 @@ const DEFAULT_FORMATS: ActiveFormatsState = {
   fontColor: '#111827',
 }
 
-const BLOCK_FORMAT_OPTIONS: Array<{ value: BlockTag; label: string }> = [
-  { value: 'p', label: 'Paragraf Normal' },
-  { value: 'h1', label: 'Heading 1 (Raksasa)' },
-  { value: 'h2', label: 'Heading 2 (Besar)' },
-  { value: 'h3', label: 'Heading 3 (Sedang)' },
-  { value: 'h4', label: 'Heading 4 (Subjudul)' },
-  { value: 'h5', label: 'Heading 5 (Kecil)' },
-  { value: 'h6', label: 'Heading 6 (Label)' },
+const BLOCK_FORMAT_BUTTONS: Array<{ value: BlockTag; label: string; title: string }> = [
+  { value: 'p', label: 'Paragraf', title: 'Paragraf Normal' },
+  { value: 'h1', label: 'H1', title: 'Heading 1' },
+  { value: 'h2', label: 'H2', title: 'Heading 2' },
+  { value: 'h3', label: 'H3', title: 'Heading 3' },
+  { value: 'h4', label: 'H4', title: 'Heading 4' },
+  { value: 'h5', label: 'H5', title: 'Heading 5' },
+  { value: 'h6', label: 'H6', title: 'Heading 6' },
 ]
 
 const FONT_FAMILY_OPTIONS: Array<{ value: string; label: string }> = [
@@ -64,16 +62,6 @@ const FONT_FAMILY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "'JetBrains Mono', monospace", label: 'JetBrains Mono (Kode/Data)' },
 ]
 
-const FONT_SIZE_OPTIONS: Array<{ px: string; label: string }> = [
-  { px: '13px', label: '13 px (Kecil)' },
-  { px: '15px', label: '15 px (Ringkas)' },
-  { px: '16px', label: '16 px (Normal)' },
-  { px: '18px', label: '18 px (Sedang)' },
-  { px: '22px', label: '22 px (Besar)' },
-  { px: '28px', label: '28 px (Ekstra Besar)' },
-  { px: '36px', label: '36 px (Raksasa)' },
-]
-
 const TEXT_COLOR_SWATCHES: Array<{ hex: string; name: string }> = [
   { hex: '#111827', name: 'Navy Gelap (Default)' },
   { hex: '#245bdb', name: 'Biru DEXS' },
@@ -83,16 +71,6 @@ const TEXT_COLOR_SWATCHES: Array<{ hex: string; name: string }> = [
   { hex: '#d97706', name: 'Oranye Amber' },
   { hex: '#7b61ff', name: 'Ungu Aksen' },
   { hex: '#ffffff', name: 'Putih' },
-]
-
-const HIGHLIGHT_SWATCHES: Array<{ hex: string; name: string }> = [
-  { hex: 'transparent', name: 'Tanpa Sorotan' },
-  { hex: '#fef08a', name: 'Kuning Stabilo' },
-  { hex: '#dce7ff', name: 'Biru Lembut DEXS' },
-  { hex: '#d1fae5', name: 'Hijau Muda' },
-  { hex: '#fee2e2', name: 'Merah Muda' },
-  { hex: '#ede9fe', name: 'Ungu Muda' },
-  { hex: '#111827', name: 'Latar Navy' },
 ]
 
 const INTERNAL_QUICK_LINKS = [
@@ -127,6 +105,43 @@ function getSafeHref(raw: string): string | null {
   return `https://${trimmed}`
 }
 
+function AlignIcon({ type }: { type: 'left' | 'center' | 'right' }) {
+  if (type === 'center') {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M2 3.5h12M4 6.5h8M2 9.5h12M4.5 12.5h7" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (type === 'right') {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M2 3.5h12M6 6.5h8M2 9.5h12M7 12.5h7" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M2 3.5h12M2 6.5h8M2 9.5h12M2 12.5h7" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function FullscreenIcon({ active }: { active: boolean }) {
+  if (active) {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null)
   const savedRangeRef = useRef<Range | null>(null)
@@ -135,8 +150,9 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
   latestValueRef.current = value
 
   const [mode, setMode] = useState<'visual' | 'html'>('visual')
+  const [fullscreen, setFullscreen] = useState(false)
   const [formats, setFormats] = useState<ActiveFormatsState>(DEFAULT_FORMATS)
-  const [colorPopover, setColorPopover] = useState<'text' | 'hilite' | null>(null)
+  const [colorPopoverOpen, setColorPopoverOpen] = useState(false)
   const [customTextColor, setCustomTextColor] = useState('#245bdb')
 
   // Link popover state
@@ -149,6 +165,17 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
   const [imageModalOpen, setImageModalOpen] = useState(false)
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null)
   const [pendingImageAlt, setPendingImageAlt] = useState('')
+
+  useEffect(() => {
+    if (!fullscreen) return
+    const onEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setFullscreen(false)
+      }
+    }
+    window.addEventListener('keydown', onEsc)
+    return () => window.removeEventListener('keydown', onEsc)
+  }, [fullscreen])
 
   useEffect(() => {
     if (mode !== 'visual') return
@@ -251,16 +278,13 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
       ? 'center'
       : document.queryCommandState('justifyRight')
         ? 'right'
-        : document.queryCommandState('justifyFull')
-          ? 'justify'
-          : 'left'
+        : 'left'
 
     setFormats({
       block,
       bold: document.queryCommandState('bold'),
       italic: document.queryCommandState('italic'),
       underline: document.queryCommandState('underline'),
-      strike: document.queryCommandState('strikeThrough'),
       ul: document.queryCommandState('insertUnorderedList'),
       ol: document.queryCommandState('insertOrderedList'),
       link: inLink,
@@ -304,7 +328,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     syncToolbarState()
   }
 
-  function applySpanStyle(styleProp: 'fontSize' | 'fontFamily' | 'color' | 'backgroundColor', styleVal: string) {
+  function applySpanStyle(styleProp: 'fontFamily' | 'color', styleVal: string) {
     if (mode !== 'visual') return
     restoreSelection()
     const sel = window.getSelection()
@@ -328,25 +352,12 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
       }
     }
     if (styleProp === 'fontFamily') runCommand('fontName', styleVal, true)
-    else if (styleProp === 'color') runCommand('foreColor', styleVal, true)
-    else if (styleProp === 'backgroundColor') runCommand('hiliteColor', styleVal, true)
-    else {
-      const sizeMap: Record<string, string> = {
-        '13px': '2',
-        '15px': '3',
-        '16px': '3',
-        '18px': '4',
-        '22px': '5',
-        '28px': '6',
-        '36px': '7',
-      }
-      runCommand('fontSize', sizeMap[styleVal] ?? '4', true)
-    }
+    else runCommand('foreColor', styleVal, true)
   }
 
   function openLinkPopover() {
     saveSelection()
-    setColorPopover(null)
+    setColorPopoverOpen(false)
     setLinkError(null)
     const sel = window.getSelection()
     let selectedText = ''
@@ -463,7 +474,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
       emitHtml()
       setLinkModalOpen(false)
       setImageModalOpen(false)
-      setColorPopover(null)
+      setColorPopoverOpen(false)
       setMode('html')
     } else {
       const cleaned = sanitizeInsightHtml(value)
@@ -473,98 +484,46 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
   }
 
   const toolbarBtnClass = (active: boolean) =>
-    `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-semibold transition ${
+    `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition ${
       active
         ? 'border-blue bg-blue text-white shadow-xs'
         : 'border-line/70 bg-white text-navy hover:border-navy hover:bg-ice/60'
     }`
 
   const selectClass =
-    'h-8 rounded-lg border border-line/70 bg-white px-2 text-xs font-semibold text-navy outline-none focus:border-blue disabled:opacity-40'
+    'h-8 rounded-lg border border-line/70 bg-white px-2.5 text-xs font-semibold text-navy outline-none focus:border-blue disabled:opacity-40'
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs">
-      {/* Row 1 + Row 2 Classic Rich Toolbar */}
-      <div className="space-y-2 border-b border-line/70 bg-ice/75 px-3 py-2.5 sm:px-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Toolbar utama editor">
-            {/* Heading H1-H6 Selector + Quick Buttons */}
-            <select
-              aria-label="Format blok atau heading"
-              disabled={mode !== 'visual'}
-              value={formats.block === 'blockquote' ? 'p' : formats.block}
-              onMouseDown={() => saveSelection()}
-              onChange={(e) => applyBlockFormat(e.target.value as BlockTag)}
-              className={selectClass}
-            >
-              {BLOCK_FORMAT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+    <div
+      className={
+        fullscreen
+          ? 'fixed inset-0 z-50 flex flex-col bg-white shadow-2xl'
+          : 'overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs'
+      }
+    >
+      {/* Top Classic Action Strip (+ Tambah Media, Visual | Code, Layar Penuh) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-ice/80 px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              saveSelection()
+              setColorPopoverOpen(false)
+              setLinkModalOpen(false)
+              setPendingImageUrl(null)
+              setPendingImageAlt('')
+              setImageModalOpen((prev) => !prev)
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue/40 bg-white px-3 text-xs font-semibold text-blue transition hover:border-blue hover:bg-soft/40 disabled:opacity-40"
+            title="Tambahkan gambar ke dalam artikel"
+          >
+            + Tambah Media
+          </button>
+        </div>
 
-            <div className="hidden items-center gap-1 sm:flex">
-              {(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const).map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  disabled={mode !== 'visual'}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => applyBlockFormat(h)}
-                  className={`${toolbarBtnClass(mode === 'visual' && formats.block === h)} uppercase disabled:opacity-40`}
-                  title={`Heading ${h.slice(1)}`}
-                >
-                  {h}
-                </button>
-              ))}
-            </div>
-
-            <span className="h-5 w-px bg-line/80" aria-hidden="true" />
-
-            {/* Font Family Selector */}
-            <select
-              aria-label="Jenis font"
-              disabled={mode !== 'visual'}
-              value={FONT_FAMILY_OPTIONS.find((f) => formats.fontFamily.toLowerCase().includes(f.label.split(' ')[0].toLowerCase()))?.value ?? ''}
-              onMouseDown={() => saveSelection()}
-              onChange={(e) => {
-                if (e.target.value) applySpanStyle('fontFamily', e.target.value)
-              }}
-              className={selectClass}
-            >
-              <option value="">Jenis Font</option>
-              {FONT_FAMILY_OPTIONS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-
-            {/* Font Size Selector */}
-            <select
-              aria-label="Ukuran huruf"
-              disabled={mode !== 'visual'}
-              defaultValue=""
-              onMouseDown={() => saveSelection()}
-              onChange={(e) => {
-                if (e.target.value) {
-                  applySpanStyle('fontSize', e.target.value)
-                  e.target.value = ''
-                }
-              }}
-              className={selectClass}
-            >
-              <option value="">Ukuran</option>
-              {FONT_SIZE_OPTIONS.map((s) => (
-                <option key={s.px} value={s.px}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Visual / Teks HTML Mode Switch */}
+        <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 rounded-lg border border-line bg-white p-0.5">
             <button
               type="button"
@@ -582,55 +541,74 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
                 mode === 'html' ? 'bg-navy text-white' : 'text-slate hover:text-navy'
               }`}
             >
-              Teks HTML
+              Code
             </button>
           </div>
+
+          <button
+            type="button"
+            aria-pressed={fullscreen}
+            onClick={() => setFullscreen((prev) => !prev)}
+            title={fullscreen ? 'Keluar dari Layar Penuh (Esc)' : 'Layar Penuh'}
+            aria-label={fullscreen ? 'Keluar dari Layar Penuh' : 'Layar Penuh'}
+            className={`${toolbarBtnClass(fullscreen)} gap-1.5`}
+          >
+            <FullscreenIcon active={fullscreen} />
+            <span className="hidden sm:inline">{fullscreen ? 'Keluar' : 'Layar Penuh'}</span>
+          </button>
         </div>
+      </div>
 
-        {/* Row 2: Inline Styling, Colors, Alignment, Lists, Blocks, Media, Undo/Redo */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-line/50 pt-2">
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('bold')}
-            className={`${toolbarBtnClass(mode === 'visual' && formats.bold)} font-bold disabled:opacity-40`}
-            title="Tebal (Bold)"
-          >
-            B
-          </button>
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('italic')}
-            className={`${toolbarBtnClass(mode === 'visual' && formats.italic)} italic disabled:opacity-40`}
-            title="Miring (Italic)"
-          >
-            I
-          </button>
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('underline')}
-            className={`${toolbarBtnClass(mode === 'visual' && formats.underline)} underline disabled:opacity-40`}
-            title="Garis Bawah (Underline)"
-          >
-            U
-          </button>
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('strikeThrough')}
-            className={`${toolbarBtnClass(mode === 'visual' && formats.strike)} line-through disabled:opacity-40`}
-            title="Coret (Strikethrough)"
-          >
-            S
-          </button>
+      {/* Formatting Toolbar (Button-Group Headings, Font, Color, Inline, Align Icons, Lists, Blockquote, Link, HR, Clear) */}
+      <div
+        role="toolbar"
+        aria-label="Toolbar pemformatan artikel"
+        className="space-y-2 border-b border-line/70 bg-ice/45 px-3 py-2.5 sm:px-4"
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Heading Pill / Button Group (No dropdown) */}
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Pilih paragraf atau heading">
+            {BLOCK_FORMAT_BUTTONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={mode !== 'visual'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyBlockFormat(opt.value)}
+                title={opt.title}
+                className={`${toolbarBtnClass(mode === 'visual' && formats.block === opt.value)} disabled:opacity-40`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
-          {/* Font Color Popover Toggle */}
+          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
+
+          {/* Jenis Font Selector */}
+          <select
+            aria-label="Jenis font"
+            disabled={mode !== 'visual'}
+            value={
+              FONT_FAMILY_OPTIONS.find((f) =>
+                formats.fontFamily.toLowerCase().includes(f.label.split(' ')[0].toLowerCase()),
+              )?.value ?? ''
+            }
+            onMouseDown={() => saveSelection()}
+            onChange={(e) => {
+              if (e.target.value) applySpanStyle('fontFamily', e.target.value)
+            }}
+            className={selectClass}
+          >
+            <option value="">Jenis Font</option>
+            {FONT_FAMILY_OPTIONS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+
+          {/* Warna Font Picker */}
           <div className="relative">
             <button
               type="button"
@@ -638,10 +616,11 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 saveSelection()
-                setColorPopover((prev) => (prev === 'text' ? null : 'text'))
+                setColorPopoverOpen((prev) => !prev)
               }}
-              className={`${toolbarBtnClass(colorPopover === 'text')} gap-1.5 disabled:opacity-40`}
-              title="Warna Huruf"
+              className={`${toolbarBtnClass(colorPopoverOpen)} gap-1.5 disabled:opacity-40`}
+              title="Warna Font"
+              aria-label="Warna Font"
             >
               <span className="font-bold">A</span>
               <span
@@ -650,7 +629,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
                 aria-hidden="true"
               />
             </button>
-            {colorPopover === 'text' && mode === 'visual' && (
+            {colorPopoverOpen && mode === 'visual' && (
               <div className="absolute top-10 left-0 z-30 w-52 space-y-2.5 rounded-xl border border-line bg-white p-3 shadow-xl">
                 <p className="text-[11px] font-bold text-navy">Pilih Warna Font</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -662,7 +641,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
                       onClick={() => {
                         applySpanStyle('color', sw.hex)
                         setCustomTextColor(sw.hex)
-                        setColorPopover(null)
+                        setColorPopoverOpen(false)
                       }}
                       title={sw.name}
                       aria-label={sw.name}
@@ -689,57 +668,52 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               </div>
             )}
           </div>
+        </div>
 
-          {/* Highlight / Background Color Popover Toggle */}
-          <div className="relative">
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                saveSelection()
-                setColorPopover((prev) => (prev === 'hilite' ? null : 'hilite'))
-              }}
-              className={`${toolbarBtnClass(colorPopover === 'hilite')} disabled:opacity-40`}
-              title="Warna Sorot / Stabilo Teks"
-            >
-              Sorot
-            </button>
-            {colorPopover === 'hilite' && mode === 'visual' && (
-              <div className="absolute top-10 left-0 z-30 w-52 space-y-2 rounded-xl border border-line bg-white p-3 shadow-xl">
-                <p className="text-[11px] font-bold text-navy">Warna Sorot Teks</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {HIGHLIGHT_SWATCHES.map((sw) => (
-                    <button
-                      key={sw.hex}
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        applySpanStyle('backgroundColor', sw.hex)
-                        setColorPopover(null)
-                      }}
-                      title={sw.name}
-                      aria-label={sw.name}
-                      className="flex h-6 w-6 items-center justify-center rounded-md border border-line text-[10px] transition hover:scale-110"
-                      style={{ backgroundColor: sw.hex === 'transparent' ? '#ffffff' : sw.hex }}
-                    >
-                      {sw.hex === 'transparent' ? '×' : ''}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+        {/* Row 2: B I U, Alignment Icons Only, Lists, Kutipan, Tautan, Garis, Clear */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-line/50 pt-2">
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('bold')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.bold)} font-bold disabled:opacity-40`}
+            title="Tebal (Bold)"
+            aria-label="Tebal"
+          >
+            B
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('italic')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.italic)} italic disabled:opacity-40`}
+            title="Miring (Italic)"
+            aria-label="Miring"
+          >
+            I
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('underline')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.underline)} underline disabled:opacity-40`}
+            title="Garis Bawah (Underline)"
+            aria-label="Garis Bawah"
+          >
+            U
+          </button>
 
           <span className="h-5 w-px bg-line/80" aria-hidden="true" />
 
-          {/* Text Alignment */}
+          {/* Text Alignment Icons ONLY */}
           {(
             [
-              { cmd: 'justifyLeft', key: 'left', label: 'Kiri' },
-              { cmd: 'justifyCenter', key: 'center', label: 'Tengah' },
-              { cmd: 'justifyRight', key: 'right', label: 'Kanan' },
-              { cmd: 'justifyFull', key: 'justify', label: 'Rata' },
+              { cmd: 'justifyLeft', key: 'left', label: 'Rata Kiri' },
+              { cmd: 'justifyCenter', key: 'center', label: 'Rata Tengah' },
+              { cmd: 'justifyRight', key: 'right', label: 'Rata Kanan' },
             ] as const
           ).map((item) => (
             <button
@@ -748,16 +722,16 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               disabled={mode !== 'visual'}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runCommand(item.cmd)}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.align === item.key)} disabled:opacity-40`}
-              title={`Perataan ${item.label}`}
+              className={`${toolbarBtnClass(mode === 'visual' && formats.align === item.key)} px-2 disabled:opacity-40`}
+              title={item.label}
+              aria-label={item.label}
             >
-              {item.label}
+              <AlignIcon type={item.key} />
             </button>
           ))}
 
           <span className="h-5 w-px bg-line/80" aria-hidden="true" />
 
-          {/* Lists, Indent & Structure */}
           <button
             type="button"
             disabled={mode !== 'visual'}
@@ -782,46 +756,15 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             type="button"
             disabled={mode !== 'visual'}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('indent')}
-            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-            title="Tambah Indentasi"
-          >
-            →|
-          </button>
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('outdent')}
-            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-            title="Kurangi Indentasi"
-          >
-            |←
-          </button>
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
             onClick={() => applyBlockFormat('blockquote')}
             className={`${toolbarBtnClass(mode === 'visual' && formats.block === 'blockquote')} disabled:opacity-40`}
             title="Kutipan (Blockquote)"
           >
             &ldquo; Kutipan
           </button>
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('insertHorizontalRule')}
-            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-            title="Sisipkan Garis Pemisah"
-          >
-            ― Garis
-          </button>
 
           <span className="h-5 w-px bg-line/80" aria-hidden="true" />
 
-          {/* Links & Image */}
           <button
             type="button"
             disabled={mode !== 'visual'}
@@ -836,42 +779,11 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             type="button"
             disabled={mode !== 'visual'}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              saveSelection()
-              setColorPopover(null)
-              setLinkModalOpen(false)
-              setPendingImageUrl(null)
-              setPendingImageAlt('')
-              setImageModalOpen(true)
-            }}
-            className={`${toolbarBtnClass(imageModalOpen)} border-blue/40 text-blue disabled:opacity-40`}
-            title="Sisipkan Gambar ke Dalam Artikel"
-          >
-            + Gambar
-          </button>
-
-          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
-
-          {/* Undo, Redo & Clean */}
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('undo')}
+            onClick={() => runCommand('insertHorizontalRule')}
             className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-            title="Urungkan (Undo)"
+            title="Sisipkan Garis Pemisah"
           >
-            ↶
-          </button>
-          <button
-            type="button"
-            disabled={mode !== 'visual'}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => runCommand('redo')}
-            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-            title="Ulangi (Redo)"
-          >
-            ↷
+            ― Garis
           </button>
           <button
             type="button"
@@ -881,7 +793,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             className={`${toolbarBtnClass(false)} disabled:opacity-40`}
             title="Bersihkan Format Teks"
           >
-            Bersihkan
+            Clear
           </button>
         </div>
       </div>
@@ -964,7 +876,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
       {imageModalOpen && mode === 'visual' && (
         <div className="space-y-4 border-b border-line/70 bg-ice/60 p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold text-navy">Sisip Gambar ke Dalam Isi Artikel</p>
+            <p className="text-xs font-bold text-navy">Sisip Media ke Dalam Isi Artikel</p>
             <button
               type="button"
               onClick={() => setImageModalOpen(false)}
@@ -1015,10 +927,10 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
       {/* Main Writing Canvas */}
       {mode === 'visual' ? (
-        <div className="relative bg-white">
+        <div className={`relative bg-white ${fullscreen ? 'flex-1 overflow-y-auto' : ''}`}>
           {!hasMeaningfulRichText(value) && (
             <div className="pointer-events-none absolute top-6 left-6 right-6 text-sm text-slate/65">
-              Mulai ketik isi artikel Anda di sini seperti menulis di WordPress... Pilih H1–H6, jenis font, ukuran, warna teks, perataan, daftar poin, kutipan, tautan, atau gambar di toolbar atas.
+              Mulai ketik isi artikel Anda di sini seperti menulis di WordPress... Pilih Paragraf atau Heading H1–H6, jenis font, warna huruf, perataan, daftar poin, kutipan, tautan, atau sisip media di toolbar atas.
             </div>
           )}
           <div
@@ -1037,23 +949,27 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             onKeyDown={handleKeyDown}
             onKeyUp={syncToolbarState}
             onMouseUp={() => {
-              setColorPopover(null)
+              setColorPopoverOpen(false)
               syncToolbarState()
             }}
             onPaste={handlePaste}
             onBlur={() => {
               emitHtml()
             }}
-            className="admin-rte-editor insight-prose min-h-[460px] w-full bg-white p-6 text-base text-navy outline-none focus:ring-2 focus:ring-blue/20 focus:ring-inset sm:p-8"
+            className={`admin-rte-editor insight-prose w-full bg-white p-6 text-base text-navy outline-none focus:ring-2 focus:ring-blue/20 focus:ring-inset sm:p-8 ${
+              fullscreen ? 'min-h-full' : 'min-h-[460px]'
+            }`}
           />
         </div>
       ) : (
         <textarea
           aria-label="Kode HTML artikel"
-          rows={18}
+          rows={fullscreen ? 28 : 18}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={`${ADMIN_TEXTAREA_CLASS} min-h-[460px] rounded-none border-0 bg-navy/[0.02] p-6 font-mono text-xs leading-relaxed`}
+          className={`${ADMIN_TEXTAREA_CLASS} rounded-none border-0 bg-navy/[0.02] p-6 font-mono text-xs leading-relaxed ${
+            fullscreen ? 'min-h-full flex-1' : 'min-h-[460px]'
+          }`}
           placeholder="<p>Tulis paragraf atau HTML artikel...</p>"
         />
       )}
