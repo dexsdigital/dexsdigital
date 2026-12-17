@@ -23,15 +23,21 @@ const BLOCKED_TAGS = new Set([
 const ALLOWED_TAGS = new Set([
   'p',
   'br',
+  'h1',
   'h2',
   'h3',
   'h4',
+  'h5',
+  'h6',
   'strong',
   'b',
   'em',
   'i',
   'u',
   's',
+  'strike',
+  'sub',
+  'sup',
   'ul',
   'ol',
   'li',
@@ -41,11 +47,12 @@ const ALLOWED_TAGS = new Set([
   'figure',
   'figcaption',
   'hr',
+  'span',
 ])
 
 export interface RichTextHeadingItem {
   id: string
-  level: 2 | 3 | 4
+  level: 1 | 2 | 3 | 4 | 5 | 6
   text: string
 }
 
@@ -112,6 +119,70 @@ function headingSlug(text: string, index: number): string {
   return clean ? `sec-${clean}-${index + 1}` : `sec-heading-${index + 1}`
 }
 
+function sanitizeInlineColor(raw: string): string | null {
+  const clean = raw.trim()
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(clean)) return clean
+  if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(clean)) return clean
+  if (/^[a-z]{3,20}$/i.test(clean)) return clean.toLowerCase()
+  return null
+}
+
+function sanitizeFontFamily(raw: string): string | null {
+  const clean = raw.trim()
+  if (!clean || /url\s*\(|expression|;|[{}<>]/i.test(clean)) return null
+  if (/^[a-zA-Z0-9\s,'"-]+$/.test(clean)) return clean
+  return null
+}
+
+function sanitizeFontSize(raw: string): string | null {
+  const clean = raw.trim().toLowerCase()
+  const pxMatch = /^(\d{1,2}(?:\.\d+)?)px$/.exec(clean)
+  if (pxMatch) {
+    const val = Number(pxMatch[1])
+    return val >= 10 && val <= 72 ? `${val}px` : null
+  }
+  const remMatch = /^(\d(?:\.\d+)?)rem$/.exec(clean)
+  if (remMatch) {
+    const val = Number(remMatch[1])
+    return val >= 0.6 && val <= 4.5 ? `${val}rem` : null
+  }
+  const namedMap: Record<string, string> = {
+    'x-small': '12px',
+    small: '14px',
+    medium: '16px',
+    large: '20px',
+    'x-large': '24px',
+    'xx-large': '30px',
+  }
+  return namedMap[clean] ?? null
+}
+
+function sanitizeStyleDeclaration(styleStr: string | null): string {
+  if (!styleStr) return ''
+  const allowed: string[] = []
+  for (const part of styleStr.split(';')) {
+    const colon = part.indexOf(':')
+    if (colon === -1) continue
+    const prop = part.slice(0, colon).trim().toLowerCase()
+    const val = part.slice(colon + 1).trim()
+    if (!val) continue
+
+    if (prop === 'color' || prop === 'background-color') {
+      const safe = sanitizeInlineColor(val)
+      if (safe) allowed.push(`${prop}: ${safe}`)
+    } else if (prop === 'font-family') {
+      const safe = sanitizeFontFamily(val)
+      if (safe) allowed.push(`font-family: ${safe}`)
+    } else if (prop === 'font-size') {
+      const safe = sanitizeFontSize(val)
+      if (safe) allowed.push(`font-size: ${safe}`)
+    } else if (prop === 'text-align' && /^(left|center|right|justify)$/i.test(val)) {
+      allowed.push(`text-align: ${val.toLowerCase()}`)
+    }
+  }
+  return allowed.join('; ')
+}
+
 function sanitizeHtmlWithDom(rawHtml: string): string {
   const parser = new DOMParser()
   const doc = parser.parseFromString(`<body>${rawHtml}</body>`, 'text/html')
@@ -132,8 +203,30 @@ function sanitizeHtmlWithDom(rawHtml: string): string {
       return null
     }
 
-    if (tag === 'h1') tag = 'h2'
+    let extraStyle = ''
+    if (tag === 'font') {
+      tag = 'span'
+      const fColor = el.getAttribute('color')
+      const fFace = el.getAttribute('face')
+      const fSize = el.getAttribute('size')
+      const legacyFontSizeMap: Record<string, string> = {
+        '1': '12px',
+        '2': '14px',
+        '3': '16px',
+        '4': '18px',
+        '5': '22px',
+        '6': '28px',
+        '7': '36px',
+      }
+      const parts: string[] = []
+      if (fColor) parts.push(`color: ${fColor}`)
+      if (fFace) parts.push(`font-family: ${fFace}`)
+      if (fSize && legacyFontSizeMap[fSize]) parts.push(`font-size: ${legacyFontSizeMap[fSize]}`)
+      extraStyle = parts.join('; ')
+    }
+
     if (tag === 'div') tag = 'p'
+    if (tag === 'strike') tag = 's'
 
     if (!ALLOWED_TAGS.has(tag)) {
       const frag = outDoc.createDocumentFragment()
@@ -176,7 +269,7 @@ function sanitizeHtmlWithDom(rawHtml: string): string {
       if (title) cleanEl.setAttribute('title', title)
     }
 
-    if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
+    if (/^h[1-6]$/.test(tag)) {
       const text = (el.textContent ?? '').trim()
       const existingId = (el.getAttribute('id') ?? '').replace(/[^a-zA-Z0-9_-]/g, '')
       const resolvedId = existingId || headingSlug(text, headingIdx)
@@ -184,17 +277,12 @@ function sanitizeHtmlWithDom(rawHtml: string): string {
       cleanEl.setAttribute('id', resolvedId)
     }
 
-    if (tag === 'p' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'blockquote') {
-      const alignStyle = (el as HTMLElement).style?.textAlign?.toLowerCase()
-      const alignAttr = (el.getAttribute('align') ?? '').toLowerCase()
-      const resolvedAlign = ['left', 'center', 'right', 'justify'].includes(alignStyle)
-        ? alignStyle
-        : ['left', 'center', 'right', 'justify'].includes(alignAttr)
-          ? alignAttr
-          : ''
-      if (resolvedAlign && resolvedAlign !== 'left') {
-        ;(cleanEl as HTMLElement).style.textAlign = resolvedAlign
-      }
+    const alignAttr = (el.getAttribute('align') ?? '').toLowerCase()
+    const alignPart = ['left', 'center', 'right', 'justify'].includes(alignAttr) && alignAttr !== 'left' ? `text-align: ${alignAttr}` : ''
+    const combinedStyle = [el.getAttribute('style'), extraStyle, alignPart].filter(Boolean).join('; ')
+    const safeStyle = sanitizeStyleDeclaration(combinedStyle)
+    if (safeStyle) {
+      cleanEl.setAttribute('style', safeStyle)
     }
 
     for (const child of Array.from(el.childNodes)) {
@@ -319,11 +407,11 @@ export function htmlToBodyBlocks(html: string | null | undefined): ContentBlock[
     if (!text) continue
     idx += 1
 
-    if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
+    if (/^h[1-6]$/.test(tag)) {
       blocks.push({
         id: node.getAttribute('id') || `h-${idx}`,
         type: 'heading',
-        level: tag === 'h2' ? 2 : 3,
+        level: tag === 'h1' || tag === 'h2' ? 2 : 3,
         text,
       })
     } else if (tag === 'blockquote') {
@@ -353,22 +441,23 @@ export function resolveInsightContentHtml(
   return sanitizeInsightHtml(bodyBlocksToHtml(bodyBlocks))
 }
 
-/** Extracts H2/H3 outline items for the public Table of Contents navigation. */
+/** Extracts H1–H6 outline items for the public Table of Contents navigation. */
 export function extractHeadingsFromHtml(html: string | null | undefined): RichTextHeadingItem[] {
   const clean = sanitizeInsightHtml(html)
   if (!clean) return []
 
   if (typeof DOMParser === 'undefined') {
     const headings: RichTextHeadingItem[] = []
-    const re = /<(h[23])(?:\s+id="([^"]*)")?[^>]*>([\s\S]*?)<\/\1>/gi
+    const re = /<(h[1-6])(?:\s+id="([^"]*)")?[^>]*>([\s\S]*?)<\/\1>/gi
     let match: RegExpExecArray | null
     let i = 0
     while ((match = re.exec(clean)) !== null) {
       const text = match[3].replace(/<[^>]+>/g, '').trim()
       if (!text) continue
+      const level = Number(match[1].slice(1)) as 1 | 2 | 3 | 4 | 5 | 6
       headings.push({
         id: match[2] || headingSlug(text, i),
-        level: match[1].toLowerCase() === 'h2' ? 2 : 3,
+        level,
         text,
       })
       i += 1
@@ -378,12 +467,11 @@ export function extractHeadingsFromHtml(html: string | null | undefined): RichTe
 
   const doc = new DOMParser().parseFromString(`<body>${clean}</body>`, 'text/html')
   const items: RichTextHeadingItem[] = []
-  const els = Array.from(doc.body.querySelectorAll('h2, h3, h4'))
+  const els = Array.from(doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6'))
   els.forEach((el, i) => {
     const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
     if (!text) return
-    const tag = el.tagName.toLowerCase()
-    const level: 2 | 3 | 4 = tag === 'h2' ? 2 : tag === 'h3' ? 3 : 4
+    const level = Number(el.tagName.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6
     items.push({
       id: el.getAttribute('id') || headingSlug(text, i),
       level,
@@ -434,7 +522,7 @@ export function extractRichTextStats(
   }
 
   const doc = new DOMParser().parseFromString(`<body>${resolvedHtml}</body>`, 'text/html')
-  const headings = Array.from(doc.body.querySelectorAll('h2, h3, h4'))
+  const headings = Array.from(doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6'))
     .map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
 

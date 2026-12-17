@@ -573,6 +573,19 @@ export async function updateInsightStatus(
   return mapInsight(data)
 }
 
+export async function saveInsightsOrder(orderedIds: string[]): Promise<void> {
+  const client = getClient()
+  await Promise.all(
+    orderedIds.map(async (id, index) => {
+      const { error } = await client
+        .from('insights')
+        .update({ sort_order: index + 1 })
+        .eq('id', id)
+      if (error) throw formatAdminMutationError(error.message, 'urutan artikel')
+    }),
+  )
+}
+
 export async function getActiveNewsletterSubscriberCount(): Promise<number> {
   const client = getClient()
   const { data, error } = await client.from('leads').select('email, status, lead_source, service, company, unsubscribed_at')

@@ -1,4 +1,4 @@
-import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { hasMeaningfulRichText, sanitizeInsightHtml } from '@/utils/insightRichText'
 import { resolveMediaUrl } from '@/utils/mediaUrl'
 import {
@@ -15,27 +15,85 @@ interface AdminRichTextEditorProps {
   onChange: (nextHtml: string) => void
 }
 
+type BlockTag = 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote'
+
 interface ActiveFormatsState {
-  block: 'p' | 'h2' | 'h3' | 'h4' | 'blockquote'
-  align: 'left' | 'center' | 'right' | 'justify'
+  block: BlockTag
   bold: boolean
   italic: boolean
   underline: boolean
+  strike: boolean
   ul: boolean
   ol: boolean
   link: boolean
+  align: 'left' | 'center' | 'right' | 'justify'
+  fontFamily: string
+  fontColor: string
 }
 
 const DEFAULT_FORMATS: ActiveFormatsState = {
   block: 'p',
-  align: 'left',
   bold: false,
   italic: false,
   underline: false,
+  strike: false,
   ul: false,
   ol: false,
   link: false,
+  align: 'left',
+  fontFamily: '',
+  fontColor: '#111827',
 }
+
+const BLOCK_FORMAT_OPTIONS: Array<{ value: BlockTag; label: string }> = [
+  { value: 'p', label: 'Paragraf Normal' },
+  { value: 'h1', label: 'Heading 1 (Raksasa)' },
+  { value: 'h2', label: 'Heading 2 (Besar)' },
+  { value: 'h3', label: 'Heading 3 (Sedang)' },
+  { value: 'h4', label: 'Heading 4 (Subjudul)' },
+  { value: 'h5', label: 'Heading 5 (Kecil)' },
+  { value: 'h6', label: 'Heading 6 (Label)' },
+]
+
+const FONT_FAMILY_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "'Inter', sans-serif", label: 'Inter (Default)' },
+  { value: "'Manrope', sans-serif", label: 'Manrope (Tegas)' },
+  { value: "'Plus Jakarta Sans', sans-serif", label: 'Plus Jakarta Sans' },
+  { value: "'Lora', Georgia, serif", label: 'Lora (Serif Editorial)' },
+  { value: "'Playfair Display', Georgia, serif", label: 'Playfair Display (Klasik)' },
+  { value: "'JetBrains Mono', monospace", label: 'JetBrains Mono (Kode/Data)' },
+]
+
+const FONT_SIZE_OPTIONS: Array<{ px: string; label: string }> = [
+  { px: '13px', label: '13 px (Kecil)' },
+  { px: '15px', label: '15 px (Ringkas)' },
+  { px: '16px', label: '16 px (Normal)' },
+  { px: '18px', label: '18 px (Sedang)' },
+  { px: '22px', label: '22 px (Besar)' },
+  { px: '28px', label: '28 px (Ekstra Besar)' },
+  { px: '36px', label: '36 px (Raksasa)' },
+]
+
+const TEXT_COLOR_SWATCHES: Array<{ hex: string; name: string }> = [
+  { hex: '#111827', name: 'Navy Gelap (Default)' },
+  { hex: '#245bdb', name: 'Biru DEXS' },
+  { hex: '#5e6779', name: 'Abu Slate' },
+  { hex: '#047857', name: 'Hijau Emerald' },
+  { hex: '#dc2626', name: 'Merah Tegas' },
+  { hex: '#d97706', name: 'Oranye Amber' },
+  { hex: '#7b61ff', name: 'Ungu Aksen' },
+  { hex: '#ffffff', name: 'Putih' },
+]
+
+const HIGHLIGHT_SWATCHES: Array<{ hex: string; name: string }> = [
+  { hex: 'transparent', name: 'Tanpa Sorotan' },
+  { hex: '#fef08a', name: 'Kuning Stabilo' },
+  { hex: '#dce7ff', name: 'Biru Lembut DEXS' },
+  { hex: '#d1fae5', name: 'Hijau Muda' },
+  { hex: '#fee2e2', name: 'Merah Muda' },
+  { hex: '#ede9fe', name: 'Ungu Muda' },
+  { hex: '#111827', name: 'Latar Navy' },
+]
 
 const INTERNAL_QUICK_LINKS = [
   { label: 'Layanan (/services)', href: '/services' },
@@ -78,7 +136,8 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
   const [mode, setMode] = useState<'visual' | 'html'>('visual')
   const [formats, setFormats] = useState<ActiveFormatsState>(DEFAULT_FORMATS)
-  const [expanded, setExpanded] = useState(false)
+  const [colorPopover, setColorPopover] = useState<'text' | 'hilite' | null>(null)
+  const [customTextColor, setCustomTextColor] = useState('#245bdb')
 
   // Link popover state
   const [linkModalOpen, setLinkModalOpen] = useState(false)
@@ -91,7 +150,6 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null)
   const [pendingImageAlt, setPendingImageAlt] = useState('')
 
-  // Populate editable area when opening a new/different article or returning from HTML mode
   useEffect(() => {
     if (mode !== 'visual') return
     const el = editorRef.current
@@ -100,7 +158,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     try {
       document.execCommand('defaultParagraphSeparator', false, 'p')
     } catch {
-      // Ignore if unsupported by browser engine
+      // Ignore if unsupported
     }
 
     const keyChanged = lastLoadedKeyRef.current !== editorKey
@@ -166,37 +224,49 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
     saveSelection()
 
-    let block: ActiveFormatsState['block'] = 'p'
-    let align: ActiveFormatsState['align'] = 'left'
+    let block: BlockTag = 'p'
     let cur: Node | null = node
     let inLink = false
+    let detectedFont = ''
+    let detectedColor = '#111827'
     while (cur && cur !== el) {
       if (cur.nodeType === Node.ELEMENT_NODE) {
-        const curEl = cur as HTMLElement
-        const tag = curEl.tagName.toLowerCase()
+        const htmlEl = cur as HTMLElement
+        const tag = htmlEl.tagName.toLowerCase()
         if (tag === 'a') inLink = true
-        if (tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'blockquote' || tag === 'p') {
-          if (block === 'p') {
-            block = tag as ActiveFormatsState['block']
-            const stAlign = curEl.style?.textAlign?.toLowerCase()
-            if (stAlign === 'center' || stAlign === 'right' || stAlign === 'justify' || stAlign === 'left') {
-              align = stAlign
-            }
-          }
+        if (!detectedFont && htmlEl.style.fontFamily) {
+          detectedFont = htmlEl.style.fontFamily
+        }
+        if (detectedColor === '#111827' && htmlEl.style.color) {
+          detectedColor = htmlEl.style.color
+        }
+        if (/^(h[1-6]|blockquote|p)$/.test(tag) && block === 'p') {
+          block = tag as BlockTag
         }
       }
       cur = cur.parentNode
     }
 
+    const align: ActiveFormatsState['align'] = document.queryCommandState('justifyCenter')
+      ? 'center'
+      : document.queryCommandState('justifyRight')
+        ? 'right'
+        : document.queryCommandState('justifyFull')
+          ? 'justify'
+          : 'left'
+
     setFormats({
       block,
-      align,
       bold: document.queryCommandState('bold'),
       italic: document.queryCommandState('italic'),
       underline: document.queryCommandState('underline'),
+      strike: document.queryCommandState('strikeThrough'),
       ul: document.queryCommandState('insertUnorderedList'),
       ol: document.queryCommandState('insertOrderedList'),
       link: inLink,
+      align,
+      fontFamily: detectedFont,
+      fontColor: detectedColor,
     })
   }, [saveSelection])
 
@@ -207,15 +277,22 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     return () => document.removeEventListener('selectionchange', onSelectionChange)
   }, [mode, syncToolbarState])
 
-  function runCommand(command: string, commandVal?: string) {
+  function runCommand(command: string, commandVal?: string, useCss = false) {
     if (mode !== 'visual') return
     restoreSelection()
+    if (useCss) {
+      try {
+        document.execCommand('styleWithCSS', false, 'true')
+      } catch {
+        // Ignore if unsupported
+      }
+    }
     document.execCommand(command, false, commandVal)
     emitHtml()
     syncToolbarState()
   }
 
-  function applyBlockFormat(tag: 'p' | 'h2' | 'h3' | 'h4' | 'blockquote') {
+  function applyBlockFormat(tag: BlockTag) {
     if (mode !== 'visual') return
     restoreSelection()
     if (tag === 'blockquote' && formats.block === 'blockquote') {
@@ -227,21 +304,49 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     syncToolbarState()
   }
 
-  function applyAlignment(align: 'left' | 'center' | 'right' | 'justify') {
+  function applySpanStyle(styleProp: 'fontSize' | 'fontFamily' | 'color' | 'backgroundColor', styleVal: string) {
     if (mode !== 'visual') return
-    const cmd =
-      align === 'left'
-        ? 'justifyLeft'
-        : align === 'center'
-          ? 'justifyCenter'
-          : align === 'right'
-            ? 'justifyRight'
-            : 'justifyFull'
-    runCommand(cmd)
+    restoreSelection()
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+      const range = sel.getRangeAt(0)
+      const span = document.createElement('span')
+      span.style[styleProp] = styleVal
+      try {
+        span.appendChild(range.extractContents())
+        range.insertNode(span)
+        sel.removeAllRanges()
+        const nextRange = document.createRange()
+        nextRange.selectNodeContents(span)
+        sel.addRange(nextRange)
+        savedRangeRef.current = nextRange.cloneRange()
+        emitHtml()
+        syncToolbarState()
+        return
+      } catch {
+        // Fall through to execCommand fallback
+      }
+    }
+    if (styleProp === 'fontFamily') runCommand('fontName', styleVal, true)
+    else if (styleProp === 'color') runCommand('foreColor', styleVal, true)
+    else if (styleProp === 'backgroundColor') runCommand('hiliteColor', styleVal, true)
+    else {
+      const sizeMap: Record<string, string> = {
+        '13px': '2',
+        '15px': '3',
+        '16px': '3',
+        '18px': '4',
+        '22px': '5',
+        '28px': '6',
+        '36px': '7',
+      }
+      runCommand('fontSize', sizeMap[styleVal] ?? '4', true)
+    }
   }
 
   function openLinkPopover() {
     saveSelection()
+    setColorPopover(null)
     setLinkError(null)
     const sel = window.getSelection()
     let selectedText = ''
@@ -307,6 +412,35 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     setImageModalOpen(false)
   }
 
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Enter' && !event.shiftKey && mode === 'visual') {
+      const sel = window.getSelection()
+      const anchorEl =
+        sel?.anchorNode?.nodeType === Node.ELEMENT_NODE
+          ? (sel.anchorNode as Element)
+          : sel?.anchorNode?.parentElement
+      if (anchorEl?.closest('h1, h2, h3, h4, h5, h6')) {
+        window.setTimeout(() => {
+          const nextSel = window.getSelection()
+          const nextEl =
+            nextSel?.anchorNode?.nodeType === Node.ELEMENT_NODE
+              ? (nextSel.anchorNode as Element)
+              : nextSel?.anchorNode?.parentElement
+          const headingEl = nextEl?.closest('h1, h2, h3, h4, h5, h6')
+          if (headingEl && !(headingEl.textContent ?? '').trim()) {
+            try {
+              document.execCommand('formatBlock', false, '<p>')
+            } catch {
+              // Ignore if unsupported
+            }
+            emitHtml()
+            syncToolbarState()
+          }
+        }, 0)
+      }
+    }
+  }
+
   function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
     const htmlData = event.clipboardData.getData('text/html')
     const plainData = event.clipboardData.getData('text/plain')
@@ -329,6 +463,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
       emitHtml()
       setLinkModalOpen(false)
       setImageModalOpen(false)
+      setColorPopover(null)
       setMode('html')
     } else {
       const cleaned = sanitizeInsightHtml(value)
@@ -338,262 +473,417 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
   }
 
   const toolbarBtnClass = (active: boolean) =>
-    `inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition ${
+    `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-semibold transition ${
       active
         ? 'border-blue bg-blue text-white shadow-xs'
         : 'border-line/70 bg-white text-navy hover:border-navy hover:bg-ice/60'
     }`
 
+  const selectClass =
+    'h-8 rounded-lg border border-line/70 bg-white px-2 text-xs font-semibold text-navy outline-none focus:border-blue disabled:opacity-40'
+
   return (
-    <div
-      className={
-        expanded
-          ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl'
-          : 'overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs'
-      }
-    >
-      {/* Top Bar: Add Media (Left) + Visual / Code Tabs (Right) — WordPress Classic style */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-white px-3 pt-2.5 pb-2 sm:px-4">
-        <button
-          type="button"
-          disabled={mode !== 'visual'}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            saveSelection()
-            setLinkModalOpen(false)
-            setPendingImageUrl(null)
-            setPendingImageAlt('')
-            setImageModalOpen((prev) => !prev)
-          }}
-          className="inline-flex h-9 items-center gap-2 rounded-lg border border-blue/40 bg-ice/60 px-3.5 text-xs font-semibold text-blue transition hover:border-blue hover:bg-soft/60 disabled:opacity-40"
-          title="Sisipkan gambar ke dalam isi artikel"
-        >
-          <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
-            <circle cx="7" cy="8" r="1.4" fill="currentColor" stroke="none" />
-            <path d="M3.5 14l4-4 3 3 2.5-2.5 3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span>+ Tambah Media</span>
-        </button>
+    <div className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs">
+      {/* Row 1 + Row 2 Classic Rich Toolbar */}
+      <div className="space-y-2 border-b border-line/70 bg-ice/75 px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Toolbar utama editor">
+            {/* Heading H1-H6 Selector + Quick Buttons */}
+            <select
+              aria-label="Format blok atau heading"
+              disabled={mode !== 'visual'}
+              value={formats.block === 'blockquote' ? 'p' : formats.block}
+              onMouseDown={() => saveSelection()}
+              onChange={(e) => applyBlockFormat(e.target.value as BlockTag)}
+              className={selectClass}
+            >
+              {BLOCK_FORMAT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
 
-        <div className="flex items-center gap-1 rounded-t-lg border border-line bg-ice/60 p-0.5">
-          <button
-            type="button"
-            onClick={() => switchMode('visual')}
-            className={`rounded-md px-3.5 py-1 text-xs font-semibold transition ${
-              mode === 'visual' ? 'bg-white text-navy shadow-xs' : 'text-slate hover:text-navy'
-            }`}
-          >
-            Visual
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('html')}
-            className={`rounded-md px-3.5 py-1 text-xs font-semibold transition ${
-              mode === 'html' ? 'bg-white text-navy shadow-xs' : 'text-slate hover:text-navy'
-            }`}
-          >
-            Code
-          </button>
+            <div className="hidden items-center gap-1 sm:flex">
+              {(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const).map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  disabled={mode !== 'visual'}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyBlockFormat(h)}
+                  className={`${toolbarBtnClass(mode === 'visual' && formats.block === h)} uppercase disabled:opacity-40`}
+                  title={`Heading ${h.slice(1)}`}
+                >
+                  {h}
+                </button>
+              ))}
+            </div>
+
+            <span className="h-5 w-px bg-line/80" aria-hidden="true" />
+
+            {/* Font Family Selector */}
+            <select
+              aria-label="Jenis font"
+              disabled={mode !== 'visual'}
+              value={FONT_FAMILY_OPTIONS.find((f) => formats.fontFamily.toLowerCase().includes(f.label.split(' ')[0].toLowerCase()))?.value ?? ''}
+              onMouseDown={() => saveSelection()}
+              onChange={(e) => {
+                if (e.target.value) applySpanStyle('fontFamily', e.target.value)
+              }}
+              className={selectClass}
+            >
+              <option value="">Jenis Font</option>
+              {FONT_FAMILY_OPTIONS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+
+            {/* Font Size Selector */}
+            <select
+              aria-label="Ukuran huruf"
+              disabled={mode !== 'visual'}
+              defaultValue=""
+              onMouseDown={() => saveSelection()}
+              onChange={(e) => {
+                if (e.target.value) {
+                  applySpanStyle('fontSize', e.target.value)
+                  e.target.value = ''
+                }
+              }}
+              className={selectClass}
+            >
+              <option value="">Ukuran</option>
+              {FONT_SIZE_OPTIONS.map((s) => (
+                <option key={s.px} value={s.px}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Visual / Teks HTML Mode Switch */}
+          <div className="flex items-center gap-1 rounded-lg border border-line bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => switchMode('visual')}
+              className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+                mode === 'visual' ? 'bg-navy text-white' : 'text-slate hover:text-navy'
+              }`}
+            >
+              Visual
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('html')}
+              className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+                mode === 'html' ? 'bg-navy text-white' : 'text-slate hover:text-navy'
+              }`}
+            >
+              Teks HTML
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Classic WordPress-style Formatting Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-ice/75 px-3 py-2 sm:px-4">
-        <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Toolbar pemformatan artikel">
-          <select
-            aria-label="Format paragraf atau heading"
+        {/* Row 2: Inline Styling, Colors, Alignment, Lists, Blocks, Media, Undo/Redo */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-line/50 pt-2">
+          <button
+            type="button"
             disabled={mode !== 'visual'}
-            value={formats.block}
-            onMouseDown={() => saveSelection()}
-            onChange={(e) => applyBlockFormat(e.target.value as ActiveFormatsState['block'])}
-            className="mr-1 h-9 rounded-lg border border-line/80 bg-white px-2.5 text-xs font-semibold text-navy outline-none transition hover:border-navy focus:border-blue disabled:opacity-40"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('bold')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.bold)} font-bold disabled:opacity-40`}
+            title="Tebal (Bold)"
           >
-            <option value="p">Paragraph</option>
-            <option value="h2">Heading 2</option>
-            <option value="h3">Heading 3</option>
-            <option value="h4">Heading 4</option>
-            <option value="blockquote">Kutipan</option>
-          </select>
+            B
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('italic')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.italic)} italic disabled:opacity-40`}
+            title="Miring (Italic)"
+          >
+            I
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('underline')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.underline)} underline disabled:opacity-40`}
+            title="Garis Bawah (Underline)"
+          >
+            U
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('strikeThrough')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.strike)} line-through disabled:opacity-40`}
+            title="Coret (Strikethrough)"
+          >
+            S
+          </button>
 
-          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
-
-          <div className="flex items-center gap-1 px-1">
+          {/* Font Color Popover Toggle */}
+          <div className="relative">
             <button
               type="button"
               disabled={mode !== 'visual'}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runCommand('bold')}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.bold)} font-bold disabled:opacity-40`}
-              title="Tebal (Bold)"
-              aria-label="Bold"
+              onClick={() => {
+                saveSelection()
+                setColorPopover((prev) => (prev === 'text' ? null : 'text'))
+              }}
+              className={`${toolbarBtnClass(colorPopover === 'text')} gap-1.5 disabled:opacity-40`}
+              title="Warna Huruf"
             >
-              B
+              <span className="font-bold">A</span>
+              <span
+                className="h-2.5 w-3.5 rounded-xs border border-line"
+                style={{ backgroundColor: formats.fontColor || '#111827' }}
+                aria-hidden="true"
+              />
             </button>
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runCommand('italic')}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.italic)} italic disabled:opacity-40`}
-              title="Miring (Italic)"
-              aria-label="Italic"
-            >
-              I
-            </button>
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runCommand('underline')}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.underline)} underline disabled:opacity-40`}
-              title="Garis Bawah (Underline)"
-              aria-label="Underline"
-            >
-              U
-            </button>
-          </div>
-
-          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
-
-          <div className="flex items-center gap-1 px-1">
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runCommand('insertUnorderedList')}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.ul)} disabled:opacity-40`}
-              title="Daftar Poin (Bullet List)"
-              aria-label="Bullet List"
-            >
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
-                <circle cx="4" cy="5.5" r="1.3" />
-                <circle cx="4" cy="10" r="1.3" />
-                <circle cx="4" cy="14.5" r="1.3" />
-                <rect x="7" y="4.7" width="10" height="1.6" rx="0.8" />
-                <rect x="7" y="9.2" width="10" height="1.6" rx="0.8" />
-                <rect x="7" y="13.7" width="10" height="1.6" rx="0.8" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runCommand('insertOrderedList')}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.ol)} disabled:opacity-40`}
-              title="Daftar Bernomor (Numbered List)"
-              aria-label="Numbered List"
-            >
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
-                <text x="2.5" y="7" fontSize="5.5" fontWeight="700">1</text>
-                <text x="2.5" y="11.5" fontSize="5.5" fontWeight="700">2</text>
-                <text x="2.5" y="16" fontSize="5.5" fontWeight="700">3</text>
-                <rect x="7" y="4.7" width="10" height="1.6" rx="0.8" />
-                <rect x="7" y="9.2" width="10" height="1.6" rx="0.8" />
-                <rect x="7" y="13.7" width="10" height="1.6" rx="0.8" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => applyBlockFormat('blockquote')}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.block === 'blockquote')} text-base leading-none disabled:opacity-40`}
-              title="Kutipan (Blockquote)"
-              aria-label="Blockquote"
-            >
-              &ldquo;
-            </button>
-          </div>
-
-          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
-
-          {/* Text Alignment Group */}
-          <div className="flex items-center gap-1 px-1">
-            {(
-              [
-                { id: 'left', label: 'Rata Kiri', lines: [14, 10, 14, 9] },
-                { id: 'center', label: 'Rata Tengah', lines: [14, 8, 14, 10] },
-                { id: 'right', label: 'Rata Kanan', lines: [14, 10, 14, 9] },
-                { id: 'justify', label: 'Rata Kiri-Kanan', lines: [14, 14, 14, 14] },
-              ] as const
-            ).map((al) => (
-              <button
-                key={al.id}
-                type="button"
-                disabled={mode !== 'visual'}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyAlignment(al.id)}
-                className={`${toolbarBtnClass(mode === 'visual' && formats.align === al.id)} disabled:opacity-40`}
-                title={al.label}
-                aria-label={al.label}
-              >
-                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
-                  {al.lines.map((w, i) => {
-                    const x = al.id === 'center' ? (20 - w) / 2 : al.id === 'right' ? 17 - w : 3
-                    return <rect key={i} x={x} y={4 + i * 3.5} width={w} height="1.6" rx="0.8" />
-                  })}
-                </svg>
-              </button>
-            ))}
-          </div>
-
-          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
-
-          <div className="flex items-center gap-1 px-1">
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={openLinkPopover}
-              className={`${toolbarBtnClass(mode === 'visual' && (formats.link || linkModalOpen))} disabled:opacity-40`}
-              title="Sisip / Edit Tautan"
-              aria-label="Sisip Tautan"
-            >
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
-                <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l2.5-2.5a3.5 3.5 0 0 0-5-5L9.6 5.4" strokeLinecap="round" />
-                <path d="M11.5 8.5a3.5 3.5 0 0 0-5 0L4 11a3.5 3.5 0 0 0 5 5l1.4-1.4" strokeLinecap="round" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runCommand('insertHorizontalRule')}
-              className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-              title="Garis Pemisah"
-              aria-label="Garis Pemisah"
-            >
-              &mdash;
-            </button>
-            <button
-              type="button"
-              disabled={mode !== 'visual'}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runCommand('removeFormat')}
-              className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-              title="Bersihkan Format"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setExpanded((prev) => !prev)}
-          className={`${toolbarBtnClass(expanded)} ml-auto`}
-          title={expanded ? 'Keluar Mode Layar Penuh' : 'Perluas Editor (Layar Penuh)'}
-          aria-label="Toggle Fullscreen Editor"
-        >
-          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
-            {expanded ? (
-              <path d="M7 3v4H3m10-4v4h4M7 17v-4H3m10 4v-4h4" strokeLinecap="round" strokeLinejoin="round" />
-            ) : (
-              <path d="M3 7V3h4m6 0h4v4M3 13v4h4m6 0h4v-4" strokeLinecap="round" strokeLinejoin="round" />
+            {colorPopover === 'text' && mode === 'visual' && (
+              <div className="absolute top-10 left-0 z-30 w-52 space-y-2.5 rounded-xl border border-line bg-white p-3 shadow-xl">
+                <p className="text-[11px] font-bold text-navy">Pilih Warna Font</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {TEXT_COLOR_SWATCHES.map((sw) => (
+                    <button
+                      key={sw.hex}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        applySpanStyle('color', sw.hex)
+                        setCustomTextColor(sw.hex)
+                        setColorPopover(null)
+                      }}
+                      title={sw.name}
+                      aria-label={sw.name}
+                      className="h-6 w-6 rounded-md border border-line transition hover:scale-110"
+                      style={{ backgroundColor: sw.hex }}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2">
+                  <label htmlFor="rte-custom-color" className="text-[11px] text-slate">
+                    Bebas:
+                  </label>
+                  <input
+                    id="rte-custom-color"
+                    type="color"
+                    value={customTextColor}
+                    onChange={(e) => {
+                      setCustomTextColor(e.target.value)
+                      applySpanStyle('color', e.target.value)
+                    }}
+                    className="h-7 w-12 cursor-pointer rounded border border-line bg-white p-0.5"
+                  />
+                </div>
+              </div>
             )}
-          </svg>
-        </button>
+          </div>
+
+          {/* Highlight / Background Color Popover Toggle */}
+          <div className="relative">
+            <button
+              type="button"
+              disabled={mode !== 'visual'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                saveSelection()
+                setColorPopover((prev) => (prev === 'hilite' ? null : 'hilite'))
+              }}
+              className={`${toolbarBtnClass(colorPopover === 'hilite')} disabled:opacity-40`}
+              title="Warna Sorot / Stabilo Teks"
+            >
+              Sorot
+            </button>
+            {colorPopover === 'hilite' && mode === 'visual' && (
+              <div className="absolute top-10 left-0 z-30 w-52 space-y-2 rounded-xl border border-line bg-white p-3 shadow-xl">
+                <p className="text-[11px] font-bold text-navy">Warna Sorot Teks</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {HIGHLIGHT_SWATCHES.map((sw) => (
+                    <button
+                      key={sw.hex}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        applySpanStyle('backgroundColor', sw.hex)
+                        setColorPopover(null)
+                      }}
+                      title={sw.name}
+                      aria-label={sw.name}
+                      className="flex h-6 w-6 items-center justify-center rounded-md border border-line text-[10px] transition hover:scale-110"
+                      style={{ backgroundColor: sw.hex === 'transparent' ? '#ffffff' : sw.hex }}
+                    >
+                      {sw.hex === 'transparent' ? '×' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
+
+          {/* Text Alignment */}
+          {(
+            [
+              { cmd: 'justifyLeft', key: 'left', label: 'Kiri' },
+              { cmd: 'justifyCenter', key: 'center', label: 'Tengah' },
+              { cmd: 'justifyRight', key: 'right', label: 'Kanan' },
+              { cmd: 'justifyFull', key: 'justify', label: 'Rata' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.cmd}
+              type="button"
+              disabled={mode !== 'visual'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => runCommand(item.cmd)}
+              className={`${toolbarBtnClass(mode === 'visual' && formats.align === item.key)} disabled:opacity-40`}
+              title={`Perataan ${item.label}`}
+            >
+              {item.label}
+            </button>
+          ))}
+
+          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
+
+          {/* Lists, Indent & Structure */}
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('insertUnorderedList')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.ul)} disabled:opacity-40`}
+            title="Daftar Poin (Bullet List)"
+          >
+            • List
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('insertOrderedList')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.ol)} disabled:opacity-40`}
+            title="Daftar Bernomor (Numbered List)"
+          >
+            1. List
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('indent')}
+            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
+            title="Tambah Indentasi"
+          >
+            →|
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('outdent')}
+            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
+            title="Kurangi Indentasi"
+          >
+            |←
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => applyBlockFormat('blockquote')}
+            className={`${toolbarBtnClass(mode === 'visual' && formats.block === 'blockquote')} disabled:opacity-40`}
+            title="Kutipan (Blockquote)"
+          >
+            &ldquo; Kutipan
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('insertHorizontalRule')}
+            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
+            title="Sisipkan Garis Pemisah"
+          >
+            ― Garis
+          </button>
+
+          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
+
+          {/* Links & Image */}
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={openLinkPopover}
+            className={`${toolbarBtnClass(mode === 'visual' && (formats.link || linkModalOpen))} disabled:opacity-40`}
+            title="Sisip Tautan Internal / Eksternal"
+          >
+            Tautan
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              saveSelection()
+              setColorPopover(null)
+              setLinkModalOpen(false)
+              setPendingImageUrl(null)
+              setPendingImageAlt('')
+              setImageModalOpen(true)
+            }}
+            className={`${toolbarBtnClass(imageModalOpen)} border-blue/40 text-blue disabled:opacity-40`}
+            title="Sisipkan Gambar ke Dalam Artikel"
+          >
+            + Gambar
+          </button>
+
+          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
+
+          {/* Undo, Redo & Clean */}
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('undo')}
+            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
+            title="Urungkan (Undo)"
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('redo')}
+            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
+            title="Ulangi (Redo)"
+          >
+            ↷
+          </button>
+          <button
+            type="button"
+            disabled={mode !== 'visual'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => runCommand('removeFormat')}
+            className={`${toolbarBtnClass(false)} disabled:opacity-40`}
+            title="Bersihkan Format Teks"
+          >
+            Bersihkan
+          </button>
+        </div>
       </div>
 
       {/* Inline Insert Link Bar */}
@@ -670,7 +960,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
         </div>
       )}
 
-      {/* Inline Insert Image Panel (Uses unified AdminImageField without mockup) */}
+      {/* Inline Insert Image Panel */}
       {imageModalOpen && mode === 'visual' && (
         <div className="space-y-4 border-b border-line/70 bg-ice/60 p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
@@ -725,10 +1015,10 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
       {/* Main Writing Canvas */}
       {mode === 'visual' ? (
-        <div className={`relative bg-white ${expanded ? 'flex-1 overflow-y-auto' : ''}`}>
+        <div className="relative bg-white">
           {!hasMeaningfulRichText(value) && (
             <div className="pointer-events-none absolute top-6 left-6 right-6 text-sm text-slate/65">
-              Mulai ketik isi artikel Anda di sini seperti menulis di WordPress... Gunakan toolbar di atas untuk membuat Heading, daftar poin, perataan teks, kutipan, tautan, atau gambar.
+              Mulai ketik isi artikel Anda di sini seperti menulis di WordPress... Pilih H1–H6, jenis font, ukuran, warna teks, perataan, daftar poin, kutipan, tautan, atau gambar di toolbar atas.
             </div>
           )}
           <div
@@ -744,15 +1034,17 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               emitHtml()
               syncToolbarState()
             }}
+            onKeyDown={handleKeyDown}
             onKeyUp={syncToolbarState}
-            onMouseUp={syncToolbarState}
+            onMouseUp={() => {
+              setColorPopover(null)
+              syncToolbarState()
+            }}
             onPaste={handlePaste}
             onBlur={() => {
               emitHtml()
             }}
-            className={`admin-rte-editor insight-prose w-full bg-white p-6 text-base text-navy outline-none focus:ring-2 focus:ring-blue/20 focus:ring-inset sm:p-8 ${
-              expanded ? 'min-h-full' : 'min-h-[440px]'
-            }`}
+            className="admin-rte-editor insight-prose min-h-[460px] w-full bg-white p-6 text-base text-navy outline-none focus:ring-2 focus:ring-blue/20 focus:ring-inset sm:p-8"
           />
         </div>
       ) : (
@@ -761,9 +1053,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
           rows={18}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={`${ADMIN_TEXTAREA_CLASS} rounded-none border-0 bg-navy/[0.02] p-6 font-mono text-xs leading-relaxed ${
-            expanded ? 'flex-1' : 'min-h-[440px]'
-          }`}
+          className={`${ADMIN_TEXTAREA_CLASS} min-h-[460px] rounded-none border-0 bg-navy/[0.02] p-6 font-mono text-xs leading-relaxed`}
           placeholder="<p>Tulis paragraf atau HTML artikel...</p>"
         />
       )}

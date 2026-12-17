@@ -13,7 +13,7 @@ import {
 import { INSIGHTS_PAGE_DEFAULT, WORK_PAGE_DEFAULT } from '@/data/site'
 import { usePageMeta } from '@/hooks/usePageMeta'
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
-import { getAdminPageContent, listPageContents, savePageContent } from '@/services/adminService'
+import { getAdminPageContent, listAllInsights, listPageContents, saveInsightsOrder, savePageContent } from '@/services/adminService'
 import {
   normalizeAboutCapabilities,
   normalizeAboutPhilosophy,
@@ -25,6 +25,7 @@ import {
 import type {
   AboutData,
   AboutTeamMember,
+  AdminInsight,
   ClientLogoItem,
   ContactData,
   HomeBriefSectionCopy,
@@ -58,6 +59,7 @@ import {
   AdminIcon,
   AdminImageField,
   AdminNotice,
+  AdminStatusBadge,
   AdminUnsavedChangesDialog,
   getStableObjectKey,
   preserveObjectKey,
@@ -68,7 +70,7 @@ const PAGE_TABS: Array<{ slug: PageContentSlug; label: string; publicPath: strin
   { slug: 'services', label: 'Services', publicPath: '/services', description: 'Hero, 01–02 Offerings, Connected Growth, Proses Kerja & CTA (Kartu Paket di menu Paket Layanan)' },
   { slug: 'work', label: 'Work', publicPath: '/work', description: 'Hero banner & teks ajakan (CTA) halaman daftar Portofolio' },
   { slug: 'about', label: 'About', publicPath: '/about', description: 'Identitas studio, misi, filosofi, keahlian & daftar tim' },
-  { slug: 'insights', label: 'Insights', publicPath: '/insights', description: 'Hero banner & teks ajakan (CTA) halaman artikel Insights' },
+  { slug: 'insights', label: 'Insights', publicPath: '/insights', description: 'Hero banner, CTA bawah & urutan tampil artikel Insights' },
   { slug: 'contact', label: 'Contact', publicPath: '/contact', description: 'Hero konsultasi, panel kontak & pilihan layanan formulir' },
 ]
 
@@ -109,7 +111,15 @@ function formatUpdatedAt(iso?: string): string {
   return `Updated ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
 }
 
-function ReadOnlyPageDetail({ slug, data }: { slug: PageContentSlug; data: Record<string, unknown> }) {
+function ReadOnlyPageDetail({
+  slug,
+  data,
+  insightsOrder = [],
+}: {
+  slug: PageContentSlug
+  data: Record<string, unknown>
+  insightsOrder?: AdminInsight[]
+}) {
   if (slug === 'home') {
     const d = data as unknown as HomeData
     const pillars = d.pillars && d.pillars.length > 0 ? d.pillars : HOME_PILLARS_DEFAULT
@@ -347,6 +357,25 @@ function ReadOnlyPageDetail({ slug, data }: { slug: PageContentSlug; data: Recor
         <DetailSectionCard badge="02 · CTA Bawah" title={d.ctaTitle || INSIGHTS_PAGE_DEFAULT.ctaTitle}>
           <DetailField label="Page CTA Headline" value={d.ctaTitle || INSIGHTS_PAGE_DEFAULT.ctaTitle} />
         </DetailSectionCard>
+        <DetailSectionCard badge="03 · Urutan Tampil Artikel" title={`${insightsOrder.length} Artikel Terdaftar`}>
+          {insightsOrder.length === 0 ? (
+            <p className="text-xs text-slate">Belum ada artikel di database.</p>
+          ) : (
+            <div className="space-y-2">
+              {insightsOrder.map((article, idx) => (
+                <div key={article.id} className="flex items-center justify-between gap-3 rounded-xl bg-ice/60 px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-blue">
+                      {idx + 1}
+                    </span>
+                    <span className="truncate text-xs font-semibold text-navy">{article.title}</span>
+                  </div>
+                  <AdminStatusBadge status={article.status} />
+                </div>
+              ))}
+            </div>
+          )}
+        </DetailSectionCard>
       </div>
     )
   }
@@ -388,6 +417,8 @@ export default function AdminPagesPage() {
   const [draftSlug, setDraftSlug] = useState<PageContentSlug | null>(null)
   const [rawMode, setRawMode] = useState(false)
   const [rawJson, setRawJson] = useState('')
+  const [savedInsightsList, setSavedInsightsList] = useState<AdminInsight[]>([])
+  const [insightsOrder, setInsightsOrder] = useState<AdminInsight[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
@@ -397,13 +428,18 @@ export default function AdminPagesPage() {
   const activeSlug = validTab?.slug ?? null
   const isEditing = Boolean(activeSlug && searchParams.get('mode') === 'edit')
 
+  const insightsOrderChanged =
+    activeSlug === 'insights' &&
+    JSON.stringify(insightsOrder.map((item) => item.id)) !== JSON.stringify(savedInsightsList.map((item) => item.id))
+
   const isDirty = Boolean(
     activeSlug &&
       isEditing &&
       draftSlug === activeSlug &&
-      (rawMode
+      ((rawMode
         ? rawJson !== JSON.stringify(savedPagesMap[activeSlug], null, 2)
-        : JSON.stringify(draftData) !== JSON.stringify(savedPagesMap[activeSlug])),
+        : JSON.stringify(draftData) !== JSON.stringify(savedPagesMap[activeSlug])) ||
+        insightsOrderChanged),
   )
   const unsavedGuard = useUnsavedChangesGuard(isDirty)
 
@@ -415,8 +451,8 @@ export default function AdminPagesPage() {
 
   useEffect(() => {
     let active = true
-    listPageContents()
-      .then((rows) => {
+    Promise.all([listPageContents(), listAllInsights().catch(() => [] as AdminInsight[])])
+      .then(([rows, insightsList]) => {
         if (!active) return
         const next = { ...FALLBACK_PAGES }
         const timestamps: Partial<Record<PageContentSlug, string>> = {}
@@ -426,6 +462,8 @@ export default function AdminPagesPage() {
         }
         setSavedPagesMap(next)
         setUpdatedAtMap(timestamps)
+        setSavedInsightsList(insightsList)
+        setInsightsOrder(insightsList)
       })
       .catch((err) => {
         if (active) setNotice({ type: 'error', message: err instanceof Error ? err.message : 'Failed to load pages.' })
@@ -464,6 +502,7 @@ export default function AdminPagesPage() {
     setRawJson(JSON.stringify(baseline, null, 2))
     setRawMode(false)
     setDraftSlug(slug)
+    setInsightsOrder(savedInsightsList)
     setNotice(null)
     setSearchParams({ slug, mode: 'edit' })
   }
@@ -476,6 +515,7 @@ export default function AdminPagesPage() {
       setRawJson(JSON.stringify(baseline, null, 2))
       setRawMode(false)
       setDraftSlug(null)
+      setInsightsOrder(savedInsightsList)
       setNotice(null)
       setSearchParams({ slug: activeSlug })
     })
@@ -547,6 +587,11 @@ export default function AdminPagesPage() {
       }
 
       const saved = await savePageContent(activeSlug, finalPayload)
+      if (activeSlug === 'insights' && insightsOrderChanged) {
+        const orderedIds = insightsOrder.map((item) => item.id)
+        await saveInsightsOrder(orderedIds)
+        setSavedInsightsList(insightsOrder.map((item, idx) => ({ ...item, sortOrder: idx + 1 })))
+      }
       setSavedPagesMap((prev) => ({ ...prev, [activeSlug]: saved.data }))
       setUpdatedAtMap((prev) => ({ ...prev, [activeSlug]: saved.updatedAt }))
       setDraftSlug(null)
@@ -670,7 +715,7 @@ export default function AdminPagesPage() {
         {loading ? (
           <div className="h-96 rounded-2xl bg-white" aria-busy="true" />
         ) : (
-          <ReadOnlyPageDetail slug={activeSlug} data={savedData} />
+          <ReadOnlyPageDetail slug={activeSlug} data={savedData} insightsOrder={savedInsightsList} />
         )}
       </div>
     )
@@ -1391,6 +1436,14 @@ export default function AdminPagesPage() {
             {activeSlug === 'insights' && (() => {
               const d = draftData as unknown as InsightsPageData
               const hero = d.hero ?? INSIGHTS_PAGE_DEFAULT.hero
+              const moveInsightItem = (index: number, dir: -1 | 1) => {
+                const target = index + dir
+                if (target < 0 || target >= insightsOrder.length) return
+                const copy = [...insightsOrder]
+                const [moved] = copy.splice(index, 1)
+                copy.splice(target, 0, moved)
+                setInsightsOrder(copy)
+              }
               return (
                 <>
                   <StandardHeroCard
@@ -1408,6 +1461,65 @@ export default function AdminPagesPage() {
                       value={d.ctaTitle ?? INSIGHTS_PAGE_DEFAULT.ctaTitle}
                       onChange={(ctaTitle) => updateDraft({ ...d, ctaTitle })}
                     />
+                  </section>
+                  <section className={`${ADMIN_CARD_CLASS} space-y-4 p-6 sm:p-8`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="inline-flex rounded-full bg-soft px-3 py-1 text-[11px] font-semibold text-blue">
+                          03 · Urutan Tampil Artikel Insights
+                        </span>
+                        <h3 className="mt-2 font-display text-lg font-bold text-navy">Atur Urutan Artikel di Halaman /insights</h3>
+                      </div>
+                      <span className="text-xs font-medium text-slate">{insightsOrder.length} artikel</span>
+                    </div>
+
+                    {insightsOrder.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-line bg-ice/45 p-5 text-center text-xs text-slate">
+                        Belum ada artikel di database. Buat artikel di menu Insights terlebih dahulu.
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {insightsOrder.map((article, idx) => (
+                          <div
+                            key={article.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/60 bg-ice/55 px-4 py-3"
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white font-display text-xs font-bold text-blue shadow-xs">
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-bold text-navy">{article.title}</p>
+                                <p className="truncate text-[11px] text-slate">
+                                  {article.category} · {article.publishedDate}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <AdminStatusBadge status={article.status} />
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveInsightItem(idx, -1)}
+                                aria-label={`Naikkan urutan ${article.title}`}
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-navy hover:border-navy disabled:opacity-35"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === insightsOrder.length - 1}
+                                onClick={() => moveInsightItem(idx, 1)}
+                                aria-label={`Turunkan urutan ${article.title}`}
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-navy hover:border-navy disabled:opacity-35"
+                              >
+                                ↓
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </section>
                 </>
               )
