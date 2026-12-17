@@ -184,6 +184,19 @@ function sanitizeHtmlWithDom(rawHtml: string): string {
       cleanEl.setAttribute('id', resolvedId)
     }
 
+    if (tag === 'p' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'blockquote') {
+      const alignStyle = (el as HTMLElement).style?.textAlign?.toLowerCase()
+      const alignAttr = (el.getAttribute('align') ?? '').toLowerCase()
+      const resolvedAlign = ['left', 'center', 'right', 'justify'].includes(alignStyle)
+        ? alignStyle
+        : ['left', 'center', 'right', 'justify'].includes(alignAttr)
+          ? alignAttr
+          : ''
+      if (resolvedAlign && resolvedAlign !== 'left') {
+        ;(cleanEl as HTMLElement).style.textAlign = resolvedAlign
+      }
+    }
+
     for (const child of Array.from(el.childNodes)) {
       const cleanChild = sanitizeNode(child, outDoc)
       if (cleanChild) cleanEl.appendChild(cleanChild)

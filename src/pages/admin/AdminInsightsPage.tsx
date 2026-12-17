@@ -1342,9 +1342,9 @@ export default function AdminInsightsPage() {
           <section className={`${ADMIN_CARD_CLASS} space-y-5 p-6 sm:p-8`} role="tabpanel" aria-label="Isi Artikel">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
               <div>
-                <h3 className="font-display text-xl font-bold text-navy">Isi Artikel</h3>
+                <h3 className="font-display text-xl font-bold text-navy">Tulis Artikel</h3>
                 <p className="mt-0.5 text-xs text-slate">
-                  {seoAnalysis.metrics.wordCount} kata · ~{seoAnalysis.metrics.estimatedReadMinutes} menit baca · Tulis utuh dalam satu editor seperti WordPress
+                  {seoAnalysis.metrics.wordCount} kata · ~{seoAnalysis.metrics.estimatedReadMinutes} menit baca · Gaya WordPress Classic Editor
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1358,6 +1358,60 @@ export default function AdminInsightsPage() {
                 >
                   Skor SEO: {seoAnalysis.score}/100 →
                 </button>
+              </div>
+            </div>
+
+            {/* WordPress-style Title + Permalink Bar */}
+            <div className="space-y-2.5 rounded-2xl border border-line/80 bg-ice/40 p-4 sm:p-5">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="ins-body-title" className="text-xs font-semibold text-navy">
+                  Judul Artikel *
+                </label>
+                <input
+                  id="ins-body-title"
+                  value={form.title}
+                  onChange={(e) => {
+                    const nextTitle = e.target.value
+                    setForm((p) => ({
+                      ...p,
+                      title: nextTitle,
+                      ...(viewMode === 'create' && !slugManual ? { slug: slugifyText(nextTitle) } : {}),
+                    }))
+                  }}
+                  placeholder="Add title — Contoh: Mengapa Website Penting untuk Pertumbuhan Bisnis"
+                  className="min-h-12 w-full rounded-xl border border-line bg-white px-4 font-display text-lg font-bold text-navy outline-none transition placeholder:font-normal placeholder:text-slate/60 focus:border-blue focus:ring-2 focus:ring-blue/20"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate">
+                <span className="font-semibold text-navy">Permalink:</span>
+                <span className="break-all font-mono text-[11px] text-blue underline decoration-blue/40">
+                  https://dexsdigital.com/insights/{form.slug || 'judul-artikel'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSlugManual((prev) => !prev)
+                    if (slugManual) {
+                      setForm((p) => ({ ...p, slug: slugifyText(p.title) }))
+                    }
+                  }}
+                  className="rounded-lg border border-line bg-white px-2.5 py-0.5 text-[11px] font-semibold text-navy transition hover:border-navy"
+                >
+                  {slugManual ? 'Auto Slug' : 'Edit'}
+                </button>
+                {slugManual && (
+                  <input
+                    aria-label="Edit permalink slug"
+                    value={form.slug}
+                    onChange={(e) => {
+                      setSlugManual(true)
+                      setForm((p) => ({ ...p, slug: e.target.value }))
+                    }}
+                    placeholder="slug-url-artikel"
+                    className="h-8 min-w-[200px] rounded-lg border border-line bg-white px-2.5 font-mono text-xs text-navy outline-none focus:border-blue"
+                  />
+                )}
               </div>
             </div>
 

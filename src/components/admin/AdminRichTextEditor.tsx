@@ -16,7 +16,8 @@ interface AdminRichTextEditorProps {
 }
 
 interface ActiveFormatsState {
-  block: 'p' | 'h2' | 'h3' | 'blockquote'
+  block: 'p' | 'h2' | 'h3' | 'h4' | 'blockquote'
+  align: 'left' | 'center' | 'right' | 'justify'
   bold: boolean
   italic: boolean
   underline: boolean
@@ -27,6 +28,7 @@ interface ActiveFormatsState {
 
 const DEFAULT_FORMATS: ActiveFormatsState = {
   block: 'p',
+  align: 'left',
   bold: false,
   italic: false,
   underline: false,
@@ -76,6 +78,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
   const [mode, setMode] = useState<'visual' | 'html'>('visual')
   const [formats, setFormats] = useState<ActiveFormatsState>(DEFAULT_FORMATS)
+  const [expanded, setExpanded] = useState(false)
 
   // Link popover state
   const [linkModalOpen, setLinkModalOpen] = useState(false)
@@ -164,15 +167,21 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     saveSelection()
 
     let block: ActiveFormatsState['block'] = 'p'
+    let align: ActiveFormatsState['align'] = 'left'
     let cur: Node | null = node
     let inLink = false
     while (cur && cur !== el) {
       if (cur.nodeType === Node.ELEMENT_NODE) {
-        const tag = (cur as Element).tagName.toLowerCase()
+        const curEl = cur as HTMLElement
+        const tag = curEl.tagName.toLowerCase()
         if (tag === 'a') inLink = true
-        if (tag === 'h2' || tag === 'h3' || tag === 'blockquote' || tag === 'p') {
+        if (tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'blockquote' || tag === 'p') {
           if (block === 'p') {
             block = tag as ActiveFormatsState['block']
+            const stAlign = curEl.style?.textAlign?.toLowerCase()
+            if (stAlign === 'center' || stAlign === 'right' || stAlign === 'justify' || stAlign === 'left') {
+              align = stAlign
+            }
           }
         }
       }
@@ -181,6 +190,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
     setFormats({
       block,
+      align,
       bold: document.queryCommandState('bold'),
       italic: document.queryCommandState('italic'),
       underline: document.queryCommandState('underline'),
@@ -205,7 +215,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     syncToolbarState()
   }
 
-  function applyBlockFormat(tag: 'p' | 'h2' | 'h3' | 'blockquote') {
+  function applyBlockFormat(tag: 'p' | 'h2' | 'h3' | 'h4' | 'blockquote') {
     if (mode !== 'visual') return
     restoreSelection()
     if (tag === 'blockquote' && formats.block === 'blockquote') {
@@ -215,6 +225,19 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     }
     emitHtml()
     syncToolbarState()
+  }
+
+  function applyAlignment(align: 'left' | 'center' | 'right' | 'justify') {
+    if (mode !== 'visual') return
+    const cmd =
+      align === 'left'
+        ? 'justifyLeft'
+        : align === 'center'
+          ? 'justifyCenter'
+          : align === 'right'
+            ? 'justifyRight'
+            : 'justifyFull'
+    runCommand(cmd)
   }
 
   function openLinkPopover() {
@@ -322,31 +345,76 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     }`
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs">
-      {/* Classic WordPress-style Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-ice/75 px-3 py-2.5 sm:px-4">
-        <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Toolbar pemformatan artikel">
-          <div className="flex items-center gap-1 pr-1.5">
-            {(
-              [
-                { id: 'p', label: 'Paragraf' },
-                { id: 'h2', label: 'H2' },
-                { id: 'h3', label: 'H3' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={mode !== 'visual'}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyBlockFormat(opt.id)}
-                className={`${toolbarBtnClass(mode === 'visual' && formats.block === opt.id)} disabled:opacity-40`}
-                title={`Ubah ke ${opt.label}`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+    <div
+      className={
+        expanded
+          ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-2xl'
+          : 'overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs'
+      }
+    >
+      {/* Top Bar: Add Media (Left) + Visual / Code Tabs (Right) — WordPress Classic style */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-white px-3 pt-2.5 pb-2 sm:px-4">
+        <button
+          type="button"
+          disabled={mode !== 'visual'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            saveSelection()
+            setLinkModalOpen(false)
+            setPendingImageUrl(null)
+            setPendingImageAlt('')
+            setImageModalOpen((prev) => !prev)
+          }}
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-blue/40 bg-ice/60 px-3.5 text-xs font-semibold text-blue transition hover:border-blue hover:bg-soft/60 disabled:opacity-40"
+          title="Sisipkan gambar ke dalam isi artikel"
+        >
+          <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7">
+            <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+            <circle cx="7" cy="8" r="1.4" fill="currentColor" stroke="none" />
+            <path d="M3.5 14l4-4 3 3 2.5-2.5 3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>+ Tambah Media</span>
+        </button>
+
+        <div className="flex items-center gap-1 rounded-t-lg border border-line bg-ice/60 p-0.5">
+          <button
+            type="button"
+            onClick={() => switchMode('visual')}
+            className={`rounded-md px-3.5 py-1 text-xs font-semibold transition ${
+              mode === 'visual' ? 'bg-white text-navy shadow-xs' : 'text-slate hover:text-navy'
+            }`}
+          >
+            Visual
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode('html')}
+            className={`rounded-md px-3.5 py-1 text-xs font-semibold transition ${
+              mode === 'html' ? 'bg-white text-navy shadow-xs' : 'text-slate hover:text-navy'
+            }`}
+          >
+            Code
+          </button>
+        </div>
+      </div>
+
+      {/* Classic WordPress-style Formatting Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-ice/75 px-3 py-2 sm:px-4">
+        <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Toolbar pemformatan artikel">
+          <select
+            aria-label="Format paragraf atau heading"
+            disabled={mode !== 'visual'}
+            value={formats.block}
+            onMouseDown={() => saveSelection()}
+            onChange={(e) => applyBlockFormat(e.target.value as ActiveFormatsState['block'])}
+            className="mr-1 h-9 rounded-lg border border-line/80 bg-white px-2.5 text-xs font-semibold text-navy outline-none transition hover:border-navy focus:border-blue disabled:opacity-40"
+          >
+            <option value="p">Paragraph</option>
+            <option value="h2">Heading 2</option>
+            <option value="h3">Heading 3</option>
+            <option value="h4">Heading 4</option>
+            <option value="blockquote">Kutipan</option>
+          </select>
 
           <span className="h-5 w-px bg-line/80" aria-hidden="true" />
 
@@ -396,8 +464,16 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               onClick={() => runCommand('insertUnorderedList')}
               className={`${toolbarBtnClass(mode === 'visual' && formats.ul)} disabled:opacity-40`}
               title="Daftar Poin (Bullet List)"
+              aria-label="Bullet List"
             >
-              • List
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
+                <circle cx="4" cy="5.5" r="1.3" />
+                <circle cx="4" cy="10" r="1.3" />
+                <circle cx="4" cy="14.5" r="1.3" />
+                <rect x="7" y="4.7" width="10" height="1.6" rx="0.8" />
+                <rect x="7" y="9.2" width="10" height="1.6" rx="0.8" />
+                <rect x="7" y="13.7" width="10" height="1.6" rx="0.8" />
+              </svg>
             </button>
             <button
               type="button"
@@ -406,19 +482,60 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               onClick={() => runCommand('insertOrderedList')}
               className={`${toolbarBtnClass(mode === 'visual' && formats.ol)} disabled:opacity-40`}
               title="Daftar Bernomor (Numbered List)"
+              aria-label="Numbered List"
             >
-              1. List
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
+                <text x="2.5" y="7" fontSize="5.5" fontWeight="700">1</text>
+                <text x="2.5" y="11.5" fontSize="5.5" fontWeight="700">2</text>
+                <text x="2.5" y="16" fontSize="5.5" fontWeight="700">3</text>
+                <rect x="7" y="4.7" width="10" height="1.6" rx="0.8" />
+                <rect x="7" y="9.2" width="10" height="1.6" rx="0.8" />
+                <rect x="7" y="13.7" width="10" height="1.6" rx="0.8" />
+              </svg>
             </button>
             <button
               type="button"
               disabled={mode !== 'visual'}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => applyBlockFormat('blockquote')}
-              className={`${toolbarBtnClass(mode === 'visual' && formats.block === 'blockquote')} disabled:opacity-40`}
+              className={`${toolbarBtnClass(mode === 'visual' && formats.block === 'blockquote')} text-base leading-none disabled:opacity-40`}
               title="Kutipan (Blockquote)"
+              aria-label="Blockquote"
             >
-              &ldquo; Kutipan
+              &ldquo;
             </button>
+          </div>
+
+          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
+
+          {/* Text Alignment Group */}
+          <div className="flex items-center gap-1 px-1">
+            {(
+              [
+                { id: 'left', label: 'Rata Kiri', lines: [14, 10, 14, 9] },
+                { id: 'center', label: 'Rata Tengah', lines: [14, 8, 14, 10] },
+                { id: 'right', label: 'Rata Kanan', lines: [14, 10, 14, 9] },
+                { id: 'justify', label: 'Rata Kiri-Kanan', lines: [14, 14, 14, 14] },
+              ] as const
+            ).map((al) => (
+              <button
+                key={al.id}
+                type="button"
+                disabled={mode !== 'visual'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyAlignment(al.id)}
+                className={`${toolbarBtnClass(mode === 'visual' && formats.align === al.id)} disabled:opacity-40`}
+                title={al.label}
+                aria-label={al.label}
+              >
+                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
+                  {al.lines.map((w, i) => {
+                    const x = al.id === 'center' ? (20 - w) / 2 : al.id === 'right' ? 17 - w : 3
+                    return <rect key={i} x={x} y={4 + i * 3.5} width={w} height="1.6" rx="0.8" />
+                  })}
+                </svg>
+              </button>
+            ))}
           </div>
 
           <span className="h-5 w-px bg-line/80" aria-hidden="true" />
@@ -430,65 +547,53 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
               onMouseDown={(e) => e.preventDefault()}
               onClick={openLinkPopover}
               className={`${toolbarBtnClass(mode === 'visual' && (formats.link || linkModalOpen))} disabled:opacity-40`}
-              title="Sisip Tautan Internal / Eksternal"
+              title="Sisip / Edit Tautan"
+              aria-label="Sisip Tautan"
             >
-              Tautan
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l2.5-2.5a3.5 3.5 0 0 0-5-5L9.6 5.4" strokeLinecap="round" />
+                <path d="M11.5 8.5a3.5 3.5 0 0 0-5 0L4 11a3.5 3.5 0 0 0 5 5l1.4-1.4" strokeLinecap="round" />
+              </svg>
             </button>
             <button
               type="button"
               disabled={mode !== 'visual'}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                saveSelection()
-                setLinkModalOpen(false)
-                setPendingImageUrl(null)
-                setPendingImageAlt('')
-                setImageModalOpen(true)
-              }}
-              className={`${toolbarBtnClass(imageModalOpen)} border-blue/40 text-blue disabled:opacity-40`}
-              title="Sisipkan Gambar ke Dalam Artikel"
+              onClick={() => runCommand('insertHorizontalRule')}
+              className={`${toolbarBtnClass(false)} disabled:opacity-40`}
+              title="Garis Pemisah"
+              aria-label="Garis Pemisah"
             >
-              + Gambar
+              &mdash;
             </button>
-          </div>
-
-          <span className="h-5 w-px bg-line/80" aria-hidden="true" />
-
-          <div className="flex items-center gap-1 pl-1">
             <button
               type="button"
               disabled={mode !== 'visual'}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runCommand('removeFormat')}
               className={`${toolbarBtnClass(false)} disabled:opacity-40`}
-              title="Bersihkan Format Teks"
+              title="Bersihkan Format"
             >
-              Bersihkan
+              Clear
             </button>
           </div>
         </div>
 
-        {/* Classic Visual / HTML Tab Switcher */}
-        <div className="flex items-center gap-1 rounded-lg border border-line bg-white p-0.5">
-          <button
-            type="button"
-            onClick={() => switchMode('visual')}
-            className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
-              mode === 'visual' ? 'bg-navy text-white' : 'text-slate hover:text-navy'
-            }`}
-          >
-            Visual
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('html')}
-            className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
-              mode === 'html' ? 'bg-navy text-white' : 'text-slate hover:text-navy'
-            }`}
-          >
-            Teks HTML
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className={`${toolbarBtnClass(expanded)} ml-auto`}
+          title={expanded ? 'Keluar Mode Layar Penuh' : 'Perluas Editor (Layar Penuh)'}
+          aria-label="Toggle Fullscreen Editor"
+        >
+          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
+            {expanded ? (
+              <path d="M7 3v4H3m10-4v4h4M7 17v-4H3m10 4v-4h4" strokeLinecap="round" strokeLinejoin="round" />
+            ) : (
+              <path d="M3 7V3h4m6 0h4v4M3 13v4h4m6 0h4v-4" strokeLinecap="round" strokeLinejoin="round" />
+            )}
+          </svg>
+        </button>
       </div>
 
       {/* Inline Insert Link Bar */}
@@ -620,10 +725,10 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
       {/* Main Writing Canvas */}
       {mode === 'visual' ? (
-        <div className="relative bg-white">
+        <div className={`relative bg-white ${expanded ? 'flex-1 overflow-y-auto' : ''}`}>
           {!hasMeaningfulRichText(value) && (
             <div className="pointer-events-none absolute top-6 left-6 right-6 text-sm text-slate/65">
-              Mulai ketik isi artikel Anda di sini seperti menulis di WordPress... Gunakan toolbar di atas untuk membuat Subjudul (H2/H3), daftar poin, kutipan, tautan, atau gambar.
+              Mulai ketik isi artikel Anda di sini seperti menulis di WordPress... Gunakan toolbar di atas untuk membuat Heading, daftar poin, perataan teks, kutipan, tautan, atau gambar.
             </div>
           )}
           <div
@@ -645,7 +750,9 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             onBlur={() => {
               emitHtml()
             }}
-            className="admin-rte-editor insight-prose min-h-[440px] w-full bg-white p-6 text-base text-navy outline-none focus:ring-2 focus:ring-blue/20 focus:ring-inset sm:p-8"
+            className={`admin-rte-editor insight-prose w-full bg-white p-6 text-base text-navy outline-none focus:ring-2 focus:ring-blue/20 focus:ring-inset sm:p-8 ${
+              expanded ? 'min-h-full' : 'min-h-[440px]'
+            }`}
           />
         </div>
       ) : (
@@ -654,7 +761,9 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
           rows={18}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={`${ADMIN_TEXTAREA_CLASS} min-h-[440px] rounded-none border-0 bg-navy/[0.02] p-6 font-mono text-xs leading-relaxed`}
+          className={`${ADMIN_TEXTAREA_CLASS} rounded-none border-0 bg-navy/[0.02] p-6 font-mono text-xs leading-relaxed ${
+            expanded ? 'flex-1' : 'min-h-[440px]'
+          }`}
           placeholder="<p>Tulis paragraf atau HTML artikel...</p>"
         />
       )}
