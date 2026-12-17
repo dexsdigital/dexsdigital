@@ -12,7 +12,7 @@ import {
   updateInsightStatus,
 } from '@/services/adminService'
 import type { AdminInsight, AdminInsightInput, InsightPublishStatus, ProjectTone } from '@/types'
-import { hasMeaningfulRichText, resolveInsightContentHtml, sanitizeInsightHtml } from '@/utils/insightRichText'
+import { resolveInsightContentHtml, sanitizeInsightHtml } from '@/utils/insightRichText'
 import {
   combineLocalDateAndTimeToIso,
   formatIsoDateToDisplay,
@@ -856,14 +856,6 @@ export default function AdminInsightsPage() {
   const showSeo = showAllSections || editorTab === 'seo'
   const isPublishedStatus = form.status === 'published'
   const isScheduledStatus = form.status === 'scheduled'
-  const tabIssueCounts: Record<InsightFormTabId, number> = {
-    info:
-      (form.title.trim() ? 0 : 1) +
-      (form.slug.trim() ? 0 : 1) +
-      (form.excerpt.trim() ? 0 : 1),
-    body: hasMeaningfulRichText(form.contentHtml) ? 0 : 1,
-    seo: 0,
-  }
 
   return (
     <div className="space-y-6">
@@ -880,7 +872,6 @@ export default function AdminInsightsPage() {
           <div role="tablist" aria-label="Bagian formulir artikel" className="flex flex-wrap items-center gap-1.5">
             {INSIGHT_FORM_TABS.map((tab) => {
               const isActive = !showAllSections && editorTab === tab.id
-              const issues = tabIssueCounts[tab.id]
               return (
                 <button
                   key={tab.id}
@@ -891,21 +882,13 @@ export default function AdminInsightsPage() {
                     setShowAllSections(false)
                     setEditorTab(tab.id)
                   }}
-                  className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-10 items-center rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                     isActive
                       ? 'bg-navy text-white shadow-xs'
                       : 'bg-ice/70 text-slate hover:bg-soft/60 hover:text-navy'
                   }`}
                 >
                   <span>{tab.shortNum} · {tab.label}</span>
-                  {issues > 0 && (
-                    <span
-                      aria-label={`${issues} hal perlu dilengkapi`}
-                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white"
-                    >
-                      {issues}
-                    </span>
-                  )}
                 </button>
               )
             })}
@@ -942,7 +925,8 @@ export default function AdminInsightsPage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.35fr_0.85fr]">
+            {/* Bagian 1: Cover Visual & Pratinjau Kartu */}
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.2fr_0.9fr]">
               <div className="space-y-4">
                 <AdminImageField
                   id="ins-cover"
@@ -956,21 +940,19 @@ export default function AdminInsightsPage() {
                   onChange={(url) => setForm((p) => ({ ...p, coverImageUrl: url }))}
                 />
 
-                <div className="space-y-1.5">
-                  <AdminOptionCardGroup
-                    label="Fallback Visual Tone (Dipakai saat gambar cover kosong)"
-                    options={TONE_OPTIONS}
-                    value={resolvedTone}
-                    onChange={(tone) =>
-                      setForm((p) => ({
-                        ...p,
-                        tone,
-                        seo: { ...sanitizeInsightSeoConfig(p.seo), tone },
-                      }))
-                    }
-                    columns={2}
-                  />
-                </div>
+                <AdminOptionCardGroup
+                  label="Fallback Visual Tone (Dipakai saat gambar cover kosong)"
+                  options={TONE_OPTIONS}
+                  value={resolvedTone}
+                  onChange={(tone) =>
+                    setForm((p) => ({
+                      ...p,
+                      tone,
+                      seo: { ...sanitizeInsightSeoConfig(p.seo), tone },
+                    }))
+                  }
+                  columns={2}
+                />
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="ins-cover-alt" className="text-xs font-semibold text-navy">
@@ -991,10 +973,10 @@ export default function AdminInsightsPage() {
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-2.5 lg:sticky lg:top-20">
                 <span className="block text-xs font-semibold text-navy">Pratinjau Kartu</span>
-                <div className="rounded-2xl border border-line/70 bg-white p-4 shadow-sm">
-                  <div className={`relative h-44 overflow-hidden rounded-xl ${form.coverImageUrl ? 'bg-navy' : resolvedTone}`}>
+                <div className="overflow-hidden rounded-2xl border border-line/70 bg-white p-4 shadow-sm">
+                  <div className={`relative aspect-[16/10] w-full overflow-hidden rounded-xl ${form.coverImageUrl ? 'bg-navy' : resolvedTone}`}>
                     {form.coverImageUrl ? (
                       <img
                         src={resolveMediaUrl(form.coverImageUrl)}
@@ -1004,87 +986,42 @@ export default function AdminInsightsPage() {
                     ) : (
                       <div className="flex h-full items-center justify-center">
                         <span
-                          className={`h-24 w-24 rounded-none border-[16px] shadow-lg ${
+                          className={`h-20 w-20 rounded-none border-[14px] shadow-lg ${
                             resolvedTone === 'visual-navy' ? 'border-blue' : 'border-navy/25'
                           }`}
                         />
                       </div>
                     )}
                   </div>
-              <div className="mt-4 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-ice px-2.5 py-0.5 text-[11px] font-medium text-blue">
-                    {form.category || 'Category'}
-                  </span>
-                  <AdminStatusBadge status={form.status} />
+
+                  <div className="mt-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-full bg-ice px-2.5 py-0.5 text-[11px] font-medium text-blue">
+                        {form.category || 'Category'}
+                      </span>
+                      <AdminStatusBadge status={form.status} />
+                    </div>
+                    <p className="line-clamp-2 font-display text-base font-bold text-navy">
+                      {form.title || 'Untitled Insight Article'}
+                    </p>
+                    <p className="line-clamp-2 text-xs leading-relaxed text-slate">
+                      {form.excerpt || 'Ringkasan singkat artikel akan tampil di sini.'}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-[11px] text-slate">
+                      <span className="font-medium text-navy">{form.authorName || 'Dexs Editorial Team'}</span>
+                      <span>{form.publishedDate || 'Date'}</span>
+                    </div>
+                  </div>
                 </div>
-                <p className="line-clamp-2 font-display text-base font-bold text-navy">
-                  {form.title || 'Untitled Insight Article'}
-                </p>
-                <p className="line-clamp-2 text-xs text-slate">
-                  {form.excerpt || 'Article excerpt preview will appear here.'}
-                </p>
-                <p className="pt-1 text-[11px] text-slate">
-                  {form.authorName || 'Dexs Editorial Team'} · {form.publishedDate || 'Date'}
-                </p>
               </div>
             </div>
-          </div>
-        </div>
 
-            <div className="space-y-4 border-t border-line/70 pt-5">
-              <AdminOptionCardGroup
-                label="Status Publikasi"
-                options={STATUS_OPTIONS}
-                value={form.status}
-                onChange={(nextStatus) => {
-                  if (nextStatus === 'published') {
-                    const today = getTodayIsoDate()
-                    const nowTime = getCurrentLocalTime()
-                    setScheduleDateInput(today)
-                    setScheduleTimeInput(nowTime)
-                    setForm((p) => ({
-                      ...p,
-                      status: nextStatus,
-                      publishedDate: formatIsoDateToDisplay(today),
-                      scheduledAt: null,
-                    }))
-                  } else if (nextStatus === 'scheduled') {
-                    const resolvedDate = scheduleDateInput || getTodayIsoDate()
-                    const resolvedTime = scheduleTimeInput || '09:00'
-                    setForm((p) => ({
-                      ...p,
-                      status: nextStatus,
-                      publishedDate: formatIsoDateToDisplay(resolvedDate),
-                      scheduledAt: combineLocalDateAndTimeToIso(resolvedDate, resolvedTime),
-                    }))
-                  } else {
-                    setForm((p) => ({ ...p, status: nextStatus }))
-                  }
-                }}
-                columns={4}
-              />
-              {form.status === 'scheduled' && (
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-900">
-                  Artikel dijadwalkan tayang otomatis pada{' '}
-                  <strong>{formatScheduledDateTimeLabel(form.scheduledAt) || 'tanggal & jam yang dipilih di bawah'}</strong>{' '}
-                  (waktu lokal perangkat Anda). Artikel belum akan muncul di halaman publik maupun dikirim ke subscriber Newsletter sebelum waktu tersebut tiba.
-                </div>
-              )}
-              {matchedInsight && (
-                <InsightNewsletterStatusCard
-                  insight={matchedInsight}
-                  subscriberCount={activeSubscriberCount}
-                  busy={newsletterBusy}
-                  onRequestSend={setConfirmNewsletterTarget}
-                />
-              )}
-            </div>
-
-            <div className="space-y-4 border-t border-line/70 pt-5">
+            {/* Bagian 2: Informasi Artikel */}
+            <div className="space-y-5 border-t border-line/70 pt-6">
               <h3 className="font-display text-base font-bold text-navy">Informasi Artikel</h3>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5 sm:col-span-2">
+
+              <div className="space-y-5">
+                <div className="flex flex-col gap-1.5">
                   <label htmlFor="ins-title" className="text-xs font-semibold text-navy">
                     Judul Artikel *
                   </label>
@@ -1105,161 +1042,233 @@ export default function AdminInsightsPage() {
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ins-slug" className="text-xs font-semibold text-navy">
-                    Slug URL *
-                  </label>
-                  <div className="flex gap-2">
+                {/* Slug URL & Kategori sejajar rapi dengan tinggi kolom seimbang */}
+                <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="ins-slug" className="text-xs font-semibold text-navy">
+                      Slug URL *
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="ins-slug"
+                        required
+                        value={form.slug}
+                        onChange={(e) => {
+                          setSlugManual(true)
+                          setForm((p) => ({ ...p, slug: e.target.value }))
+                        }}
+                        placeholder="slug-url-artikel"
+                        className={`${ADMIN_INPUT_CLASS} font-mono text-xs`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSlugManual(false)
+                          setForm((p) => ({ ...p, slug: slugifyText(p.title) }))
+                        }}
+                        className={`${ADMIN_PILL_BTN_SECONDARY} shrink-0 whitespace-nowrap`}
+                      >
+                        Auto
+                      </button>
+                    </div>
+                    <div className="rounded-xl border border-line/60 bg-ice/50 px-3 py-2 text-[11px] leading-relaxed text-slate">
+                      <span className="font-semibold text-navy">URL: </span>
+                      <span className="break-all font-mono text-blue">
+                        https://dexsdigital.com/insights/{form.slug || 'judul-artikel'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="ins-cat" className="text-xs font-semibold text-navy">
+                      Kategori
+                    </label>
                     <input
-                      id="ins-slug"
+                      id="ins-cat"
                       required
-                      value={form.slug}
-                      onChange={(e) => {
-                        setSlugManual(true)
-                        setForm((p) => ({ ...p, slug: e.target.value }))
-                      }}
+                      value={form.category}
+                      onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
                       className={ADMIN_INPUT_CLASS}
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSlugManual(false)
-                        setForm((p) => ({ ...p, slug: slugifyText(p.title) }))
-                      }}
-                      className={ADMIN_PILL_BTN_SECONDARY}
-                    >
-                      Auto
-                    </button>
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {[
+                        'Digital Strategy',
+                        'Conversion Optimization',
+                        'Performance Marketing',
+                        'Website & UX',
+                        'Business & Technology',
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setForm((p) => ({ ...p, category: preset }))}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                            form.category.trim().toLowerCase() === preset.toLowerCase()
+                              ? 'bg-blue text-white'
+                              : 'bg-ice text-slate hover:bg-soft hover:text-navy'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ins-cat" className="text-xs font-semibold text-navy">
-                    Kategori
-                  </label>
-                  <input
-                    id="ins-cat"
-                    required
-                    value={form.category}
-                    onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-                    className={ADMIN_INPUT_CLASS}
+                {/* Status Publikasi tepat di atas Tanggal Terbit & Jam Posting */}
+                <div className="space-y-4 rounded-2xl border border-line/70 bg-ice/30 p-4 sm:p-5">
+                  <AdminOptionCardGroup
+                    label="Status Publikasi"
+                    options={STATUS_OPTIONS}
+                    value={form.status}
+                    onChange={(nextStatus) => {
+                      if (nextStatus === 'published') {
+                        const today = getTodayIsoDate()
+                        const nowTime = getCurrentLocalTime()
+                        setScheduleDateInput(today)
+                        setScheduleTimeInput(nowTime)
+                        setForm((p) => ({
+                          ...p,
+                          status: nextStatus,
+                          publishedDate: formatIsoDateToDisplay(today),
+                          scheduledAt: null,
+                        }))
+                      } else if (nextStatus === 'scheduled') {
+                        const resolvedDate = scheduleDateInput || getTodayIsoDate()
+                        const resolvedTime = scheduleTimeInput || '09:00'
+                        setForm((p) => ({
+                          ...p,
+                          status: nextStatus,
+                          publishedDate: formatIsoDateToDisplay(resolvedDate),
+                          scheduledAt: combineLocalDateAndTimeToIso(resolvedDate, resolvedTime),
+                        }))
+                      } else {
+                        setForm((p) => ({ ...p, status: nextStatus }))
+                      }
+                    }}
+                    columns={4}
                   />
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      'Digital Strategy',
-                      'Conversion Optimization',
-                      'Performance Marketing',
-                      'Website & UX',
-                      'Business & Technology',
-                    ].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setForm((p) => ({ ...p, category: preset }))}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                          form.category.trim().toLowerCase() === preset.toLowerCase()
-                            ? 'bg-blue text-white'
-                            : 'bg-ice text-slate hover:bg-soft hover:text-navy'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
-                <div className="flex flex-col gap-1.5 sm:col-span-2">
-                  <label htmlFor="ins-date" className="text-xs font-semibold text-navy">
-                    {isScheduledStatus ? 'Tanggal & Jam Jadwal Upload (Scheduled)' : 'Tanggal Terbit'}
-                  </label>
-                  <div className={`grid grid-cols-1 gap-2 ${isScheduledStatus ? 'sm:grid-cols-2' : 'sm:max-w-xs'}`}>
-                    <input
-                      id="ins-date"
-                      type="date"
-                      required
-                      disabled={isPublishedStatus}
-                      value={scheduleDateInput}
-                      onClick={(e) => {
-                        if (isPublishedStatus) return
-                        try {
-                          e.currentTarget.showPicker?.()
-                        } catch {
-                          // Fallback gracefully if showPicker is blocked
-                        }
-                      }}
-                      onChange={(e) => handleDateOrTimeChange(e.target.value, scheduleTimeInput)}
-                      className={`${ADMIN_INPUT_CLASS} ${
-                        isPublishedStatus ? 'cursor-not-allowed bg-ice/80 text-slate opacity-80' : 'cursor-pointer'
-                      }`}
-                    />
-                    {isScheduledStatus && (
-                      <div className="flex flex-col gap-1">
-                        <label htmlFor="ins-time" className="sr-only">
-                          Jam Posting
+                  {form.status === 'scheduled' && (
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-indigo-900">
+                      Artikel dijadwalkan tayang otomatis pada{' '}
+                      <strong>{formatScheduledDateTimeLabel(form.scheduledAt) || 'tanggal & jam yang dipilih di bawah'}</strong>{' '}
+                      (waktu lokal perangkat Anda). Artikel belum akan muncul di halaman publik maupun dikirim ke subscriber Newsletter sebelum waktu tersebut tiba.
+                    </div>
+                  )}
+
+                  <div className="space-y-2 border-t border-line/60 pt-4">
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="flex w-full flex-col gap-1.5 sm:w-56">
+                        <label htmlFor="ins-date" className="text-xs font-semibold text-navy">
+                          {isScheduledStatus ? 'Tanggal Jadwal Tayang' : 'Tanggal Terbit'}
                         </label>
                         <input
-                          id="ins-time"
-                          type="time"
-                          aria-label="Jam Posting"
-                          value={scheduleTimeInput}
+                          id="ins-date"
+                          type="date"
+                          required
+                          disabled={isPublishedStatus}
+                          value={scheduleDateInput}
                           onClick={(e) => {
+                            if (isPublishedStatus) return
                             try {
                               e.currentTarget.showPicker?.()
                             } catch {
-                              // Ignore if unsupported
+                              // Fallback gracefully if showPicker is blocked
                             }
                           }}
-                          onChange={(e) => handleDateOrTimeChange(scheduleDateInput, e.target.value)}
-                          className={`${ADMIN_INPUT_CLASS} cursor-pointer`}
+                          onChange={(e) => handleDateOrTimeChange(e.target.value, scheduleTimeInput)}
+                          className={`${ADMIN_INPUT_CLASS} ${
+                            isPublishedStatus ? 'cursor-not-allowed bg-ice/80 text-slate opacity-80' : 'cursor-pointer bg-white'
+                          }`}
                         />
                       </div>
-                    )}
+
+                      {isScheduledStatus && (
+                        <div className="flex w-full flex-col gap-1.5 sm:w-44">
+                          <label htmlFor="ins-time" className="text-xs font-semibold text-navy">
+                            Jam Posting
+                          </label>
+                          <input
+                            id="ins-time"
+                            type="time"
+                            value={scheduleTimeInput}
+                            onClick={(e) => {
+                              try {
+                                e.currentTarget.showPicker?.()
+                              } catch {
+                                // Ignore if unsupported
+                              }
+                            }}
+                            onChange={(e) => handleDateOrTimeChange(scheduleDateInput, e.target.value)}
+                            className={`${ADMIN_INPUT_CLASS} cursor-pointer bg-white`}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-slate">
+                      {isPublishedStatus
+                        ? `Otomatis terkunci pada tanggal hari ini (${form.publishedDate || '-'}). Pilih status Scheduled jika ingin menjadwalkan tanggal & jam tayang.`
+                        : isScheduledStatus
+                          ? `Artikel dijadwalkan tayang otomatis pada ${form.publishedDate || '-'} pukul ${scheduleTimeInput}.`
+                          : `Tampil di web sebagai: ${form.publishedDate || '-'}.`}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate">
-                    {isPublishedStatus
-                      ? `Otomatis terkunci pada tanggal hari ini (${form.publishedDate || '-'}). Pilih status Scheduled jika ingin menjadwalkan tanggal & jam tayang.`
-                      : isScheduledStatus
-                        ? `Artikel dijadwalkan tayang otomatis pada ${form.publishedDate || '-'} pukul ${scheduleTimeInput}.`
-                        : `Tampil di web sebagai: ${form.publishedDate || '-'}.`}
-                  </p>
+
+                  {matchedInsight && (
+                    <div className="border-t border-line/60 pt-4">
+                      <InsightNewsletterStatusCard
+                        insight={matchedInsight}
+                        subscriberCount={activeSubscriberCount}
+                        busy={newsletterBusy}
+                        onRequestSend={setConfirmNewsletterTarget}
+                      />
+                    </div>
+                  )}
                 </div>
 
+                {/* Nama Penulis & Jabatan Penulis */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="ins-author-name" className="text-xs font-semibold text-navy">
+                      Nama Penulis
+                    </label>
+                    <input
+                      id="ins-author-name"
+                      value={form.authorName ?? ''}
+                      onChange={(e) => setForm((p) => ({ ...p, authorName: e.target.value }))}
+                      placeholder="Dexs Editorial Team"
+                      className={ADMIN_INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="ins-author-role" className="text-xs font-semibold text-navy">
+                      Jabatan Penulis
+                    </label>
+                    <input
+                      id="ins-author-role"
+                      value={form.authorRole ?? ''}
+                      onChange={(e) => setForm((p) => ({ ...p, authorRole: e.target.value }))}
+                      placeholder="Strategy & Growth Team"
+                      className={ADMIN_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                {/* Ringkasan Singkat (Excerpt) */}
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ins-author-name" className="text-xs font-semibold text-navy">
-                    Nama Penulis
-                  </label>
-                  <input
-                    id="ins-author-name"
-                    value={form.authorName ?? ''}
-                    onChange={(e) => setForm((p) => ({ ...p, authorName: e.target.value }))}
-                    placeholder="Dexs Editorial Team"
-                    className={ADMIN_INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ins-author-role" className="text-xs font-semibold text-navy">
-                    Jabatan Penulis
-                  </label>
-                  <input
-                    id="ins-author-role"
-                    value={form.authorRole ?? ''}
-                    onChange={(e) => setForm((p) => ({ ...p, authorRole: e.target.value }))}
-                    placeholder="Strategy & Growth Team"
-                    className={ADMIN_INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5 sm:col-span-2">
                   <label htmlFor="ins-excerpt" className="text-xs font-semibold text-navy">
                     Ringkasan Singkat (Excerpt) *
                   </label>
                   <textarea
                     id="ins-excerpt"
                     required
-                    rows={2}
+                    rows={3}
                     value={form.excerpt}
                     onChange={(e) => setForm((p) => ({ ...p, excerpt: e.target.value }))}
+                    placeholder="Ringkasan pendek yang tampil di daftar artikel /insights dan awal pratinjau..."
                     className={ADMIN_TEXTAREA_CLASS}
                   />
                 </div>
