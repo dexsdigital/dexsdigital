@@ -1207,13 +1207,13 @@ export default function AdminInsightsPage() {
                       )}
                     </div>
 
-                    <p className="text-xs text-slate">
-                      {isPublishedStatus
-                        ? `Otomatis terkunci pada tanggal hari ini (${form.publishedDate || '-'}). Pilih status Scheduled jika ingin menjadwalkan tanggal & jam tayang.`
-                        : isScheduledStatus
-                          ? `Artikel dijadwalkan tayang otomatis pada ${form.publishedDate || '-'} pukul ${scheduleTimeInput}.`
+                    {!isScheduledStatus && (
+                      <p className="text-xs text-slate">
+                        {isPublishedStatus
+                          ? `Otomatis terkunci pada tanggal hari ini (${form.publishedDate || '-'}). Pilih status Scheduled jika ingin menjadwalkan tanggal & jam tayang.`
                           : `Tampil di web sebagai: ${form.publishedDate || '-'}.`}
-                    </p>
+                      </p>
+                    )}
                   </div>
 
                   {matchedInsight && (
@@ -1303,7 +1303,22 @@ export default function AdminInsightsPage() {
 
         {showSeo && (
           <div role="tabpanel" aria-label="SEO & Pratinjau Google">
-            <AdminInsightsSeoPanel form={form} analysis={seoAnalysis} onChangeForm={setForm} />
+            <AdminInsightsSeoPanel
+              form={form}
+              analysis={seoAnalysis}
+              onChangeForm={setForm}
+              onEditSlug={() => {
+                setShowAllSections(false)
+                setEditorTab('info')
+                if (typeof window !== 'undefined') {
+                  window.requestAnimationFrame(() => {
+                    const el = document.getElementById('ins-slug')
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                    el?.focus()
+                  })
+                }
+              }}
+            />
           </div>
         )}
 

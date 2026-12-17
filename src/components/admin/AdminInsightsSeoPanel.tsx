@@ -7,17 +7,18 @@ import {
   ADMIN_INPUT_CLASS,
   ADMIN_PILL_BTN_SECONDARY,
   ADMIN_TEXTAREA_CLASS,
-  slugifyText,
 } from './AdminUi'
 
 export function AdminInsightsSeoPanel({
   form,
   analysis,
   onChangeForm,
+  onEditSlug,
 }: {
   form: AdminInsightInput
   analysis: InsightSeoAnalysis
   onChangeForm: (updater: (prev: AdminInsightInput) => AdminInsightInput) => void
+  onEditSlug?: () => void
 }) {
   const seo = sanitizeInsightSeoConfig(form.seo)
   const [serpDevice, setSerpDevice] = useState<'desktop' | 'mobile'>('desktop')
@@ -186,26 +187,26 @@ export function AdminInsightsSeoPanel({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="seo-slug-mirror" className="text-xs font-semibold text-navy">
-              URL Artikel (Slug)
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="seo-slug-mirror"
-                value={form.slug}
-                onChange={(e) => onChangeForm((p) => ({ ...p, slug: e.target.value }))}
-                placeholder="judul-artikel-ringkas"
-                className={ADMIN_INPUT_CLASS}
-              />
-              <button
-                type="button"
-                onClick={() => onChangeForm((p) => ({ ...p, slug: slugifyText(seo.seoTitle || p.title) }))}
-                className={`${ADMIN_PILL_BTN_SECONDARY} shrink-0 whitespace-nowrap`}
-              >
-                Auto
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-navy">URL Artikel (Slug)</span>
+              {onEditSlug && (
+                <button
+                  type="button"
+                  onClick={onEditSlug}
+                  className="text-xs font-semibold text-blue hover:underline"
+                >
+                  Ubah Slug di Tab 01
+                </button>
+              )}
             </div>
-            <p className="font-mono text-[11px] text-slate">dexsdigital.com/insights/{form.slug || 'slug-artikel'}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-ice/50 px-3.5 py-2.5 text-xs">
+              <span className="break-all font-mono text-blue">
+                https://dexsdigital.com/insights/{form.slug || 'judul-artikel'}
+              </span>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate">
+                Diatur di Tab 01
+              </span>
+            </div>
           </div>
         </div>
       </div>
