@@ -74,10 +74,10 @@ export default function InsightsPage() {
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => selectCategory(category)}
-                  className={`inline-flex min-h-11 items-center rounded-none border-2 border-navy px-5 py-2.5 font-display text-xs font-bold tracking-[0.14em] uppercase transition-colors ${
+                  className={`inline-flex min-h-11 items-center rounded-full border px-5 py-2.5 font-display text-xs font-semibold tracking-wide transition-colors ${
                     isActive
-                      ? 'bg-navy text-white'
-                      : 'bg-white text-navy hover:border-blue hover:bg-blue hover:text-white'
+                      ? 'border-navy bg-navy text-white shadow-xs'
+                      : 'border-line/80 bg-white text-navy hover:border-blue hover:text-blue'
                   }`}
                 >
                   {category === 'All' ? t.insights.allCategory : localizeInsightCategory(category, lang)}
@@ -87,12 +87,12 @@ export default function InsightsPage() {
           </div>
 
           {filtered.length === 0 ? (
-            <div className="rounded-none border-2 border-navy bg-ice p-10 text-center">
+            <div className="rounded-2xl border border-line/80 bg-ice/60 p-10 text-center">
               <p className="text-sm text-slate">{t.insights.emptyText}</p>
               <button
                 type="button"
                 onClick={() => selectCategory('All')}
-                className="mt-5 inline-flex min-h-11 items-center rounded-none bg-blue px-6 font-display text-xs font-bold tracking-[0.14em] text-white uppercase transition-colors hover:bg-navy"
+                className="mt-5 inline-flex min-h-11 items-center rounded-full bg-blue px-6 font-display text-xs font-semibold tracking-wide text-white transition-colors hover:bg-navy"
               >
                 {t.insights.showAllArticles}
               </button>

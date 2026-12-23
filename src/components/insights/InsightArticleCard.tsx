@@ -25,9 +25,9 @@ export function InsightArticleCard({
   return (
     <Link
       to={`/insights/${article.slug}`}
-      className="group flex flex-col overflow-hidden rounded-none border-2 border-navy bg-white transition duration-200 hover:-translate-y-1 hover:shadow-[8px_8px_0_0_#245bdb]"
+      className="group flex flex-col overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs transition duration-300 hover:-translate-y-1 hover:border-blue/40 hover:shadow-lg"
     >
-      <div className={`relative h-60 overflow-hidden ${coverSrc ? `bg-soft thumb-${index % 4}` : toneClass} sm:h-64`}>
+      <div className={`relative h-56 overflow-hidden ${coverSrc ? `bg-soft thumb-${index % 4}` : toneClass} sm:h-60`}>
         {coverSrc ? (
           <img
             src={coverSrc}
@@ -39,7 +39,7 @@ export function InsightArticleCard({
           <div className="flex h-full items-center justify-center">
             <span
               aria-hidden="true"
-              className={`h-24 w-24 rounded-none border-[16px] shadow-lg ${
+              className={`h-24 w-24 rounded-2xl border-[14px] shadow-md ${
                 fallbackTone === 'visual-navy' ? 'border-blue' : 'border-navy/20'
               }`}
             />
@@ -47,28 +47,28 @@ export function InsightArticleCard({
         )}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-navy/35 via-navy/10 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-navy/30 via-navy/8 to-transparent"
         />
         <div className="absolute inset-x-4 top-4 flex flex-wrap items-start justify-between gap-2">
-          <span className="rounded-none bg-navy px-3 py-1 font-display text-[10px] font-bold tracking-[0.1em] text-white uppercase sm:text-[11px] sm:tracking-[0.12em]">
+          <span className="rounded-full bg-navy/90 px-3.5 py-1 font-display text-[11px] font-semibold tracking-wide text-white backdrop-blur-xs">
             {localizeInsightCategory(article.category, lang)}
           </span>
-          <span className="rounded-none bg-blue px-3 py-1 font-display text-[10px] font-bold tracking-[0.08em] text-white uppercase sm:text-[11px] sm:tracking-[0.1em]">
+          <span className="rounded-full bg-blue/95 px-3 py-1 font-display text-[11px] font-semibold text-white">
             {readTime}
           </span>
         </div>
       </div>
 
       <div className="flex flex-1 flex-col p-6 sm:p-7">
-        <Heading className="font-display text-xl leading-snug font-extrabold text-navy uppercase transition-colors group-hover:text-blue sm:text-2xl">
+        <Heading className="font-display text-xl leading-[1.3] font-bold tracking-[-0.015em] text-navy transition-colors group-hover:text-blue sm:text-[22px]">
           {article.title}
         </Heading>
         <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-slate">{article.excerpt}</p>
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-3 border-t-2 border-navy/15 bg-ice px-6 py-4">
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-line/60 bg-ice/45 px-6 py-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-none bg-blue font-display text-xs font-bold text-white">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue font-display text-xs font-bold text-white">
             {getAuthorInitials(authorName)}
           </span>
           <div className="min-w-0">
@@ -77,7 +77,7 @@ export function InsightArticleCard({
           </div>
         </div>
 
-        <span className="inline-flex shrink-0 items-center font-display text-xs font-bold tracking-[0.12em] text-navy uppercase transition-colors group-hover:text-blue">
+        <span className="inline-flex shrink-0 items-center font-display text-xs font-bold tracking-[0.08em] text-navy transition-colors group-hover:text-blue">
           {t.insights.readMore}
         </span>
       </div>
