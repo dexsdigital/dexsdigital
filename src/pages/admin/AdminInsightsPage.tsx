@@ -12,7 +12,8 @@ import {
   updateInsightStatus,
 } from '@/services/adminService'
 import type { AdminInsight, AdminInsightInput, InsightPublishStatus, ProjectTone } from '@/types'
-import { resolveInsightContentHtml, sanitizeInsightHtml } from '@/utils/insightRichText'
+import { getAuthorInitials, resolveReadTime } from '@/utils/insightMeta'
+import { extractHeadingsFromHtml, resolveInsightContentHtml, sanitizeInsightHtml } from '@/utils/insightRichText'
 import {
   combineLocalDateAndTimeToIso,
   formatIsoDateToDisplay,
@@ -693,11 +694,20 @@ export default function AdminInsightsPage() {
     )
   }
 
-  // STAGE 2: READ-ONLY DETAIL VIEW
+  // STAGE 2: READ-ONLY DETAIL VIEW (mirrors public InsightDetailPage editorial layout)
   if (viewMode === 'detail' && matchedInsight) {
     const detailIsLiveNow = isInsightLiveNow(matchedInsight.status, matchedInsight.scheduledAt)
-    const sanitizedDetailHtml = sanitizeInsightHtml(
-      resolveInsightContentHtml(matchedInsight.contentHtml, matchedInsight.bodyBlocks),
+    const detailRawHtml = resolveInsightContentHtml(matchedInsight.contentHtml, matchedInsight.bodyBlocks)
+    const sanitizedDetailHtml = sanitizeInsightHtml(detailRawHtml)
+    const detailTocHeadings = extractHeadingsFromHtml(sanitizedDetailHtml)
+    const detailHasToc = detailTocHeadings.length >= 2
+    const detailAuthorName = matchedInsight.authorName || 'Dexs Editorial Team'
+    const detailAuthorRole = matchedInsight.authorRole || 'Strategy & Growth Team'
+    const detailReadTime = resolveReadTime(
+      matchedInsight.readTime,
+      matchedInsight.bodyBlocks,
+      matchedInsight.excerpt,
+      detailRawHtml,
     )
 
     return (
@@ -753,64 +763,125 @@ export default function AdminInsightsPage() {
           onRequestSend={setConfirmNewsletterTarget}
         />
 
-        <article className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
-          <div className="border-b border-line/70 bg-ice/35 p-6 sm:p-8">
-            {matchedInsight.coverImageUrl ? (
-              <div className="aspect-video w-full max-w-3xl overflow-hidden rounded-xl bg-navy">
-                <img
-                  src={resolveMediaUrl(matchedInsight.coverImageUrl)}
-                  alt={matchedInsight.seo?.coverImageAlt || matchedInsight.title}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            ) : (
-              <div className={`flex aspect-video w-full max-w-3xl items-center justify-center rounded-xl ${matchedInsight.tone ?? matchedInsight.seo?.tone ?? 'visual-blue'}`}>
-                <span
-                  className={`h-24 w-24 rounded-none border-[16px] shadow-lg ${
-                    (matchedInsight.tone ?? matchedInsight.seo?.tone) === 'visual-navy' ? 'border-blue' : 'border-navy/25'
-                  }`}
-                />
-              </div>
-            )}
-          </div>
+        {/* Editorial Public Preview (no big cover card at top, matches public InsightDetailPage) */}
+        <article className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-sm">
+          <header className="relative overflow-hidden bg-navy px-6 py-10 text-white sm:px-10 sm:py-12">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-[#245bdb]/25 blur-[100px]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-20 -left-16 h-60 w-60 rounded-full bg-[#7b61ff]/15 blur-[95px]"
+            />
 
-          <div className="space-y-6 p-6 sm:p-8">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <AdminStatusBadge status={matchedInsight.status} />
-              {matchedInsight.status === 'scheduled' && matchedInsight.scheduledAt && (
-                <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-semibold text-indigo-700">
-                  Jadwal: {formatScheduledDateTimeLabel(matchedInsight.scheduledAt)}
+            <div className="relative z-10 max-w-[780px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <AdminStatusBadge status={matchedInsight.status} />
+                {matchedInsight.status === 'scheduled' && matchedInsight.scheduledAt && (
+                  <span className="rounded-full border border-indigo-300/35 bg-indigo-500/20 px-3 py-1 text-[11px] font-semibold text-indigo-100">
+                    Jadwal: {formatScheduledDateTimeLabel(matchedInsight.scheduledAt)}
+                  </span>
+                )}
+                <span className="rounded-full bg-blue px-3.5 py-1 text-[11px] font-semibold text-white">
+                  {matchedInsight.category}
                 </span>
+                <span className="rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-medium text-white/90">
+                  {detailReadTime}
+                </span>
+                <span className="rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11px] font-medium text-white/80">
+                  {matchedInsight.publishedDate}
+                </span>
+              </div>
+
+              <h2 className="mt-5 font-display text-2xl leading-[1.15] font-extrabold tracking-[-0.02em] text-white sm:text-4xl">
+                {matchedInsight.title}
+              </h2>
+              <p className="mt-4 max-w-2xl text-sm leading-[1.7] text-white/80 sm:text-base">
+                {matchedInsight.excerpt}
+              </p>
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/12 pt-5">
+                <div className="flex items-center gap-3.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue font-display text-xs font-bold text-white">
+                    {getAuthorInitials(detailAuthorName)}
+                  </span>
+                  <div>
+                    <p className="font-display text-sm font-bold text-white">{detailAuthorName}</p>
+                    <p className="text-xs text-white/70">{detailAuthorRole}</p>
+                  </div>
+                </div>
+                <span className="rounded-full border border-white/15 bg-white/8 px-3 py-1 font-mono text-[11px] text-white/80">
+                  /insights/{matchedInsight.slug}
+                </span>
+              </div>
+            </div>
+          </header>
+
+          <div className="px-6 py-10 sm:px-10 sm:py-12">
+            <div
+              className={
+                detailHasToc
+                  ? 'grid grid-cols-1 items-start gap-8 lg:grid-cols-[220px_minmax(0,740px)] lg:justify-between'
+                  : 'mx-auto max-w-[760px]'
+              }
+            >
+              {detailHasToc && (
+                <aside className="lg:sticky lg:top-20 lg:max-h-[calc(100svh-7rem)] lg:overflow-y-auto">
+                  <nav aria-label="Daftar Isi" className="rounded-2xl border border-line/70 bg-ice/60 p-4">
+                    <span className="block text-[11px] font-bold tracking-[0.14em] text-blue uppercase">
+                      Daftar Isi
+                    </span>
+                    <ul className="mt-2.5 flex flex-wrap gap-1.5 lg:flex-col lg:gap-1">
+                      {detailTocHeadings.map((item) => (
+                        <li key={item.id}>
+                          <a
+                            href={`#${item.id}`}
+                            className="block rounded-lg px-2.5 py-1.5 text-xs leading-snug font-medium text-slate transition hover:bg-white hover:text-blue"
+                          >
+                            {item.text}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                </aside>
               )}
-              <span className="rounded-full bg-ice px-3 py-1 text-[11px] font-semibold text-blue">
-                {matchedInsight.category}
-              </span>
-              <span className="rounded-full bg-ice px-3 py-1 text-[11px] font-medium text-slate">
-                {matchedInsight.publishedDate}
-              </span>
-              <span className="font-mono text-[11px] text-slate">/insights/{matchedInsight.slug}</span>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate">
-              <span className="font-semibold text-navy">{matchedInsight.authorName}</span>
-              <span>·</span>
-              <span>{matchedInsight.authorRole}</span>
-            </div>
+              <div className="min-w-0 max-w-[760px]">
+                {sanitizedDetailHtml ? (
+                  <div
+                    className="insight-prose"
+                    dangerouslySetInnerHTML={{ __html: sanitizedDetailHtml }}
+                  />
+                ) : (
+                  <p className="text-sm italic text-slate">Belum ada isi artikel.</p>
+                )}
 
-            <div>
-              <h2 className="font-display text-2xl font-bold text-navy sm:text-3xl">{matchedInsight.title}</h2>
-              <p className="mt-2.5 max-w-3xl text-base leading-[1.65] text-slate">{matchedInsight.excerpt}</p>
-            </div>
-
-            <div className="border-t border-line/70 pt-6">
-              {sanitizedDetailHtml ? (
-                <div
-                  className="insight-prose max-w-none text-sm leading-[1.75] text-slate"
-                  dangerouslySetInnerHTML={{ __html: sanitizedDetailHtml }}
-                />
-              ) : (
-                <p className="text-sm italic text-slate">Belum ada isi artikel.</p>
-              )}
+                <div className="mt-12 flex flex-col items-start justify-between gap-4 rounded-2xl border border-line/70 bg-ice/55 p-6 sm:flex-row sm:items-center">
+                  <div className="flex items-start gap-3.5">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-blue/20 bg-soft font-display text-sm font-bold text-blue">
+                      {getAuthorInitials(detailAuthorName)}
+                    </span>
+                    <div>
+                      <h3 className="font-display text-base font-bold text-navy">
+                        Ditulis oleh {detailAuthorName}
+                      </h3>
+                      <p className="text-xs font-semibold text-blue">{detailAuthorRole}</p>
+                    </div>
+                  </div>
+                  {detailIsLiveNow && (
+                    <Link
+                      to={`/insights/${matchedInsight.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`${ADMIN_PILL_BTN_SECONDARY} shrink-0`}
+                    >
+                      Buka Versi Live ↗
+                    </Link>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </article>
@@ -937,6 +1008,7 @@ export default function AdminInsightsPage() {
                     value={form.coverImageUrl}
                     folder="insights"
                     defaultAspect="16:9"
+                    lockAspect={true}
                     defaultMockupStyle="none"
                     enableMockupPicker={false}
                     showUrlInput={false}

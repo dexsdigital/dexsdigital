@@ -606,6 +606,7 @@ export function AdminImageField({
   persistPreview = true,
   onUploadComplete,
   defaultAspect = 'free',
+  lockAspect = false,
   defaultMockupStyle = 'none',
   enableMockupPicker = true,
   mockupStyle,
@@ -629,6 +630,7 @@ export function AdminImageField({
   persistPreview?: boolean
   onUploadComplete?: (url: string, file: File, stats: ProcessedImageStats) => Promise<void> | void
   defaultAspect?: ImageAspectPreset
+  lockAspect?: boolean
   defaultMockupStyle?: ProjectMockupStyle
   enableMockupPicker?: boolean
   mockupStyle?: ProjectMockupStyle
@@ -992,6 +994,7 @@ export function AdminImageField({
       <AdminImageEditorModal
         file={pendingFile}
         defaultAspect={defaultAspect}
+        lockAspect={lockAspect}
         enableMockupPicker={enableMockupPicker}
         mockupStyle={effectiveMockupStyle}
         mockupFit={effectiveMockupFit}

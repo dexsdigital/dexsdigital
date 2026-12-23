@@ -51,6 +51,7 @@ const ASPECT_OPTIONS: Array<{ value: ImageAspectPreset; label: string }> = [
 export function AdminImageEditorModal({
   file,
   defaultAspect = 'free',
+  lockAspect = false,
   enableMockupPicker = true,
   mockupStyle,
   onMockupStyleChange,
@@ -67,6 +68,7 @@ export function AdminImageEditorModal({
 }: {
   file: File | null
   defaultAspect?: ImageAspectPreset
+  lockAspect?: boolean
   enableMockupPicker?: boolean
   mockupStyle?: ProjectMockupStyle
   onMockupStyleChange?: (next: ProjectMockupStyle) => void
@@ -94,6 +96,7 @@ export function AdminImageEditorModal({
   const dragStateRef = useRef<{ pointerId: number; startX: number; startY: number; startPanX: number; startPanY: number } | null>(null)
   const initialConfigRef = useRef({
     defaultAspect,
+    lockAspect,
     enableMockupPicker,
     mockupStyle: resolvedInitialMockup,
     mockupFit: resolvedInitialFit,
@@ -103,6 +106,7 @@ export function AdminImageEditorModal({
   })
   initialConfigRef.current = {
     defaultAspect,
+    lockAspect,
     enableMockupPicker,
     mockupStyle: resolvedInitialMockup,
     mockupFit: resolvedInitialFit,
@@ -133,8 +137,13 @@ export function AdminImageEditorModal({
 
   const isUsingMockup = enableMockupPicker && localMockupStyle !== 'none'
   const sizeGuide = MOCKUP_SIZE_GUIDES[localMockupStyle]
+  const resolvedAspectPreset: ImageAspectPreset = isUsingMockup
+    ? 'free'
+    : lockAspect
+      ? defaultAspect
+      : aspectPreset
   // Mockup mode never crops via aspect preset — only 'none' exposes Aspect Ratio presets
-  const resolvedAspectRatio = isUsingMockup ? null : getPresetAspectNumber(aspectPreset)
+  const resolvedAspectRatio = isUsingMockup ? null : getPresetAspectNumber(resolvedAspectPreset)
   const totalRotationDeg = coarseRotationDeg + fineTiltDeg
   const hasImageTransform =
     resolvedAspectRatio !== null ||
@@ -399,7 +408,9 @@ export function AdminImageEditorModal({
             <p className="mt-0.5 text-xs text-slate">
               {isUsingMockup
                 ? 'Pilih frame mockup di atas, pantau preview di tengah, lalu sesuaikan Fit / Zoom / Kemiringan di bawah.'
-                : 'Drag inside the frame to adjust position, set aspect ratio, then upload as lightweight WebP.'}
+                : lockAspect
+                  ? `Rasio crop dikunci ke ${defaultAspect}. Geser posisi di frame atau atur zoom & kemiringan, lalu upload sebagai WebP ringan.`
+                  : 'Drag inside the frame to adjust position, set aspect ratio, then upload as lightweight WebP.'}
             </p>
           </div>
           <button
@@ -619,9 +630,9 @@ export function AdminImageEditorModal({
             </div>
           )}
 
-          {/* 5. Transform Controls: Aspect Ratio ONLY when !isUsingMockup; Zoom, Pan X/Y & Kemiringan always active */}
+          {/* 5. Transform Controls: Aspect Ratio ONLY when !isUsingMockup && !lockAspect; Zoom, Pan X/Y & Kemiringan always active */}
           <div className="space-y-4 rounded-2xl border border-line/65 bg-ice/45 p-4">
-            {!isUsingMockup && (
+            {!isUsingMockup && !lockAspect && (
               <div className="space-y-2 border-b border-line/60 pb-3">
                 <span className="block text-xs font-semibold text-navy">Aspect Ratio</span>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Crop aspect ratio presets">
