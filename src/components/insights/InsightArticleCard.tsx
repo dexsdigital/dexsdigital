@@ -27,7 +27,7 @@ export function InsightArticleCard({
       to={`/insights/${article.slug}`}
       className="group flex flex-col overflow-hidden rounded-2xl border border-line/80 bg-white shadow-xs transition duration-300 hover:-translate-y-1 hover:border-blue/40 hover:shadow-lg"
     >
-      <div className={`relative h-56 overflow-hidden ${coverSrc ? `bg-soft thumb-${index % 4}` : toneClass} sm:h-60`}>
+      <div className={`relative aspect-video w-full overflow-hidden ${coverSrc ? `bg-soft thumb-${index % 4}` : toneClass}`}>
         {coverSrc ? (
           <img
             src={coverSrc}

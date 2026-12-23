@@ -852,7 +852,11 @@ export function AdminImageField({
 
       {value && persistPreview ? (
         <div className="flex flex-col gap-3 rounded-2xl border border-line/75 bg-white p-4">
-          <div className="aspect-[16/10] w-full max-w-md overflow-hidden rounded-2xl bg-ice">
+          <div
+            className={`${
+              defaultAspect === '16:9' ? 'aspect-video' : defaultAspect === '4:3' ? 'aspect-[4/3]' : 'aspect-[16/10]'
+            } w-full max-w-md overflow-hidden rounded-2xl bg-ice`}
+          >
             {enableMockupPicker && isControlledMockup && effectiveMockupStyle !== 'none' ? (
               <ProjectMockupFrame
                 imageUrl={resolveMediaUrl(value)}

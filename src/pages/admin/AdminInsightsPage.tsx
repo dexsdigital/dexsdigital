@@ -643,7 +643,7 @@ export default function AdminInsightsPage() {
                 onClick={() => openDetail(item.id)}
                 className={`${ADMIN_CARD_CLASS} group flex flex-col overflow-hidden p-4 text-left transition hover:border-blue/40 hover:shadow-md`}
               >
-                <div className={`relative h-44 w-full overflow-hidden rounded-xl ${item.coverImageUrl ? 'bg-navy' : item.tone ?? item.seo?.tone ?? 'visual-blue'}`}>
+                <div className={`relative aspect-video w-full overflow-hidden rounded-xl ${item.coverImageUrl ? 'bg-navy' : item.tone ?? item.seo?.tone ?? 'visual-blue'}`}>
                   {item.coverImageUrl ? (
                     <img
                       src={resolveMediaUrl(item.coverImageUrl)}
@@ -754,23 +754,25 @@ export default function AdminInsightsPage() {
         />
 
         <article className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
-          {matchedInsight.coverImageUrl ? (
-            <div className="h-56 w-full sm:h-72">
-              <img
-                src={resolveMediaUrl(matchedInsight.coverImageUrl)}
-                alt={matchedInsight.seo?.coverImageAlt || matchedInsight.title}
-                className="h-full w-full object-cover"
-              />
-            </div>
-          ) : (
-            <div className={`flex h-44 items-center justify-center ${matchedInsight.tone ?? matchedInsight.seo?.tone ?? 'visual-blue'}`}>
-              <span
-                className={`h-24 w-24 rounded-none border-[16px] shadow-lg ${
-                  (matchedInsight.tone ?? matchedInsight.seo?.tone) === 'visual-navy' ? 'border-blue' : 'border-navy/25'
-                }`}
-              />
-            </div>
-          )}
+          <div className="border-b border-line/70 bg-ice/35 p-6 sm:p-8">
+            {matchedInsight.coverImageUrl ? (
+              <div className="aspect-video w-full max-w-3xl overflow-hidden rounded-xl bg-navy">
+                <img
+                  src={resolveMediaUrl(matchedInsight.coverImageUrl)}
+                  alt={matchedInsight.seo?.coverImageAlt || matchedInsight.title}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className={`flex aspect-video w-full max-w-3xl items-center justify-center rounded-xl ${matchedInsight.tone ?? matchedInsight.seo?.tone ?? 'visual-blue'}`}>
+                <span
+                  className={`h-24 w-24 rounded-none border-[16px] shadow-lg ${
+                    (matchedInsight.tone ?? matchedInsight.seo?.tone) === 'visual-navy' ? 'border-blue' : 'border-navy/25'
+                  }`}
+                />
+              </div>
+            )}
+          </div>
 
           <div className="space-y-6 p-6 sm:p-8">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -928,17 +930,24 @@ export default function AdminInsightsPage() {
             {/* Bagian 1: Cover Visual & Pratinjau Kartu */}
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.2fr_0.9fr]">
               <div className="space-y-4">
-                <AdminImageField
-                  id="ins-cover"
-                  label="Upload / Pilih Gambar Cover (Tanpa Mockup)"
-                  value={form.coverImageUrl}
-                  folder="insights"
-                  defaultAspect="16:9"
-                  defaultMockupStyle="none"
-                  enableMockupPicker={false}
-                  showUrlInput={false}
-                  onChange={(url) => setForm((p) => ({ ...p, coverImageUrl: url }))}
-                />
+                <div className="space-y-2">
+                  <AdminImageField
+                    id="ins-cover"
+                    label="Upload / Pilih Gambar Cover (Rasio 16:9)"
+                    value={form.coverImageUrl}
+                    folder="insights"
+                    defaultAspect="16:9"
+                    defaultMockupStyle="none"
+                    enableMockupPicker={false}
+                    showUrlInput={false}
+                    onChange={(url) => setForm((p) => ({ ...p, coverImageUrl: url }))}
+                  />
+                  <p className="text-[11px] leading-relaxed text-slate">
+                    Rekomendasi terbaik rasio <strong>16:9</strong> (misalnya <strong>1280×720 px</strong> atau{' '}
+                    <strong>1600×900 px</strong>). Hasil crop 16:9 tampil identik di Admin, kartu halaman{' '}
+                    <code>/insights</code>, dan pratinjau bagikan sosmed.
+                  </p>
+                </div>
 
                 <AdminOptionCardGroup
                   label="Fallback Visual Tone (Dipakai saat gambar cover kosong)"
@@ -976,7 +985,7 @@ export default function AdminInsightsPage() {
               <div className="space-y-2.5 lg:sticky lg:top-20">
                 <span className="block text-xs font-semibold text-navy">Pratinjau Kartu</span>
                 <div className="overflow-hidden rounded-2xl border border-line/70 bg-white p-4 shadow-sm">
-                  <div className={`relative aspect-[16/10] w-full overflow-hidden rounded-xl ${form.coverImageUrl ? 'bg-navy' : resolvedTone}`}>
+                  <div className={`relative aspect-video w-full overflow-hidden rounded-xl ${form.coverImageUrl ? 'bg-navy' : resolvedTone}`}>
                     {form.coverImageUrl ? (
                       <img
                         src={resolveMediaUrl(form.coverImageUrl)}
