@@ -157,6 +157,55 @@ function sanitizeFontSize(raw: string): string | null {
   return namedMap[clean] ?? null
 }
 
+function sanitizeDimension(val: string, allowPercent = true): string | null {
+  const trimmed = val.trim().toLowerCase()
+  if (trimmed === 'auto') return 'auto'
+  if (allowPercent && /^\d{1,3}(?:\.\d+)?%$/.test(trimmed)) {
+    const n = Number.parseFloat(trimmed)
+    if (n >= 10 && n <= 100) return `${Math.round(n)}%`
+  }
+  if (/^\d{2,4}(?:\.\d+)?px$/.test(trimmed)) {
+    const n = Number.parseFloat(trimmed)
+    if (n >= 20 && n <= 2000) return `${Math.round(n)}px`
+  }
+  return null
+}
+
+function parseWidthPctFromImg(el: Element): number | null {
+  const dataWidth = el.getAttribute('data-width')
+  if (dataWidth && /^\d{1,3}$/.test(dataWidth.trim())) {
+    const n = Number.parseInt(dataWidth.trim(), 10)
+    if (n >= 20 && n <= 100) return n
+  }
+  const inlineStyle = el.getAttribute('style') ?? ''
+  const styleMatch = inlineStyle.match(/(?:^|;)\s*width\s*:\s*(\d{1,3})(?:\.\d+)?%/i)
+  if (styleMatch) {
+    const n = Number.parseInt(styleMatch[1], 10)
+    if (n >= 20 && n <= 100) return n
+  }
+  const widthAttr = el.getAttribute('width')
+  if (widthAttr && /^\d{1,3}%$/.test(widthAttr.trim())) {
+    const n = Number.parseInt(widthAttr.trim(), 10)
+    if (n >= 20 && n <= 100) return n
+  }
+  return null
+}
+
+function parseAlignFromImg(el: Element): 'left' | 'center' | 'right' | null {
+  const dataAlign = (el.getAttribute('data-align') ?? el.getAttribute('align') ?? '').trim().toLowerCase()
+  if (dataAlign === 'left' || dataAlign === 'center' || dataAlign === 'right') {
+    return dataAlign
+  }
+  const inlineStyle = el.getAttribute('style') ?? ''
+  const mlMatch = inlineStyle.match(/margin-left\s*:\s*([^;]+)/i)?.[1]?.trim().toLowerCase()
+  const mrMatch = inlineStyle.match(/margin-right\s*:\s*([^;]+)/i)?.[1]?.trim().toLowerCase()
+  if (mlMatch === 'auto' && mrMatch === 'auto') return 'center'
+  if (mlMatch === 'auto' && (mrMatch === '0' || mrMatch === '0px')) return 'right'
+  if ((mlMatch === '0' || mlMatch === '0px') && mrMatch === 'auto') return 'left'
+  if (/margin\s*:\s*0(?:\s+|px\s+)auto/i.test(inlineStyle)) return 'center'
+  return null
+}
+
 function sanitizeStyleDeclaration(styleStr: string | null): string {
   if (!styleStr) return ''
   const allowed: string[] = []
@@ -178,6 +227,15 @@ function sanitizeStyleDeclaration(styleStr: string | null): string {
       if (safe) allowed.push(`font-size: ${safe}`)
     } else if (prop === 'text-align' && /^(left|center|right|justify)$/i.test(val)) {
       allowed.push(`text-align: ${val.toLowerCase()}`)
+    } else if (prop === 'width' || prop === 'max-width') {
+      const safe = sanitizeDimension(val, true)
+      if (safe) allowed.push(`${prop}: ${safe}`)
+    } else if (prop === 'height' && /^auto$/i.test(val)) {
+      allowed.push('height: auto')
+    } else if (prop === 'display' && /^(block|inline-block)$/i.test(val)) {
+      allowed.push(`display: ${val.toLowerCase()}`)
+    } else if ((prop === 'margin-left' || prop === 'margin-right') && /^(auto|0|0px)$/i.test(val)) {
+      allowed.push(`${prop}: ${val.toLowerCase() === '0px' ? '0' : val.toLowerCase()}`)
     }
   }
   return allowed.join('; ')
@@ -245,6 +303,39 @@ function sanitizeHtmlWithDom(rawHtml: string): string {
       const alt = (el.getAttribute('alt') ?? '').trim()
       img.setAttribute('alt', alt)
       img.setAttribute('loading', 'lazy')
+
+      const widthPct = parseWidthPctFromImg(el)
+      const align = parseAlignFromImg(el)
+      const imgStyles: string[] = []
+
+      if (widthPct !== null) {
+        img.setAttribute('data-width', String(widthPct))
+        imgStyles.push(`width: ${widthPct}%`, 'max-width: 100%', 'height: auto', 'display: block')
+      } else {
+        const rawStyle = sanitizeStyleDeclaration(el.getAttribute('style'))
+        if (rawStyle) {
+          imgStyles.push(rawStyle)
+        }
+      }
+
+      if (align) {
+        img.setAttribute('data-align', align)
+        if (!imgStyles.some((s) => s.startsWith('display:'))) imgStyles.push('display: block')
+        const cleanedStyles = imgStyles.filter((s) => !s.startsWith('margin-left:') && !s.startsWith('margin-right:'))
+        imgStyles.length = 0
+        imgStyles.push(...cleanedStyles)
+        if (align === 'center') {
+          imgStyles.push('margin-left: auto', 'margin-right: auto')
+        } else if (align === 'right') {
+          imgStyles.push('margin-left: auto', 'margin-right: 0')
+        } else {
+          imgStyles.push('margin-left: 0', 'margin-right: auto')
+        }
+      }
+
+      if (imgStyles.length > 0) {
+        img.setAttribute('style', imgStyles.join('; '))
+      }
       return img
     }
 

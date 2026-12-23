@@ -80,6 +80,64 @@ const INTERNAL_QUICK_LINKS = [
   { label: 'Konsultasi (/contact)', href: '/contact' },
 ]
 
+type ImageAlign = 'left' | 'center' | 'right'
+
+const IMAGE_WIDTH_PRESETS: Array<{ value: number; label: string }> = [
+  { value: 100, label: '100% Penuh' },
+  { value: 75, label: '75% Besar' },
+  { value: 50, label: '50% Sedang' },
+  { value: 25, label: '25% Kecil' },
+]
+
+const IMAGE_ALIGN_OPTIONS: Array<{ value: ImageAlign; label: string }> = [
+  { value: 'left', label: 'Kiri' },
+  { value: 'center', label: 'Tengah' },
+  { value: 'right', label: 'Kanan' },
+]
+
+function clampImageWidthPct(raw: number): number {
+  if (!Number.isFinite(raw)) return 100
+  return Math.max(20, Math.min(100, Math.round(raw)))
+}
+
+function buildImageStyleString(widthPct: number, align: ImageAlign): string {
+  const w = clampImageWidthPct(widthPct)
+  const margin =
+    align === 'center'
+      ? 'margin-left: auto; margin-right: auto'
+      : align === 'right'
+        ? 'margin-left: auto; margin-right: 0'
+        : 'margin-left: 0; margin-right: auto'
+  return `width: ${w}%; max-width: 100%; height: auto; display: block; ${margin}`
+}
+
+function readImageAttributes(img: HTMLImageElement): { widthPct: number; align: ImageAlign; alt: string } {
+  const dataW = img.getAttribute('data-width')
+  const styleW = img.style.width || img.getAttribute('style')?.match(/width\s*:\s*(\d{1,3})%/i)?.[1] || ''
+  const rawW = Number.parseInt(dataW || styleW.replace('%', ''), 10)
+  const widthPct = Number.isFinite(rawW) && rawW >= 20 && rawW <= 100 ? rawW : 100
+
+  const dataA = (img.getAttribute('data-align') ?? '').toLowerCase()
+  const align: ImageAlign =
+    dataA === 'center' || (img.style.marginLeft === 'auto' && img.style.marginRight === 'auto')
+      ? 'center'
+      : dataA === 'right' || img.style.marginLeft === 'auto'
+        ? 'right'
+        : 'left'
+
+  return { widthPct, align, alt: img.getAttribute('alt') ?? '' }
+}
+
+function writeImageAttributes(img: HTMLImageElement, widthPct: number, align: ImageAlign, alt?: string) {
+  const w = clampImageWidthPct(widthPct)
+  img.setAttribute('data-width', String(w))
+  img.setAttribute('data-align', align)
+  img.setAttribute('style', buildImageStyleString(w, align))
+  if (typeof alt === 'string') {
+    img.setAttribute('alt', alt)
+  }
+}
+
 function escapeHtmlAttr(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -172,6 +230,27 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
   const [imageModalOpen, setImageModalOpen] = useState(false)
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null)
   const [pendingImageAlt, setPendingImageAlt] = useState('')
+  const [pendingImageWidth, setPendingImageWidth] = useState<number>(100)
+  const [pendingImageAlign, setPendingImageAlign] = useState<ImageAlign>('center')
+
+  // Active clicked image inside editor canvas
+  const selectedImgRef = useRef<HTMLImageElement | null>(null)
+  const [selectedImageState, setSelectedImageState] = useState<{
+    widthPct: number
+    align: ImageAlign
+    alt: string
+  } | null>(null)
+
+  const clearSelectedImage = useCallback(() => {
+    const el = editorRef.current
+    if (el) {
+      el.querySelectorAll('img[data-rte-selected]').forEach((img) => {
+        img.removeAttribute('data-rte-selected')
+      })
+    }
+    selectedImgRef.current = null
+    setSelectedImageState(null)
+  }, [])
 
   useEffect(() => {
     if (!fullscreen) return
@@ -197,16 +276,21 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
 
     const keyChanged = lastLoadedKeyRef.current !== editorKey
     const isFocused = document.activeElement === el || el.contains(document.activeElement)
-    if (keyChanged || (!isFocused && el.innerHTML !== value)) {
+    const cleanDomHtml = el.innerHTML.replace(/\sdata-rte-selected(?:="[^"]*")?/gi, '')
+    if (keyChanged || (!isFocused && cleanDomHtml !== value)) {
       lastLoadedKeyRef.current = editorKey
       el.innerHTML = value || ''
+      if (keyChanged) {
+        selectedImgRef.current = null
+        setSelectedImageState(null)
+      }
     }
   }, [editorKey, value, mode])
 
   const emitHtml = useCallback(() => {
     const el = editorRef.current
     if (!el) return
-    const html = el.innerHTML
+    const html = el.innerHTML.replace(/\sdata-rte-selected(?:="[^"]*")?/gi, '')
     if (!hasMeaningfulRichText(html)) {
       if (latestValueRef.current !== '') onChange('')
       return
@@ -424,12 +508,46 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
     restoreSelection()
     const cleanSrc = escapeHtmlAttr(resolveMediaUrl(pendingImageUrl))
     const cleanAlt = escapeHtmlAttr(pendingImageAlt.trim() || 'Ilustrasi artikel Dexs Digital')
-    const html = `<p><img src="${cleanSrc}" alt="${cleanAlt}" /></p><p><br /></p>`
+    const safeW = clampImageWidthPct(pendingImageWidth)
+    const styleStr = escapeHtmlAttr(buildImageStyleString(safeW, pendingImageAlign))
+    const html = `<p><img src="${cleanSrc}" alt="${cleanAlt}" data-width="${safeW}" data-align="${pendingImageAlign}" style="${styleStr}" /></p><p><br /></p>`
     document.execCommand('insertHTML', false, html)
     emitHtml()
     setPendingImageUrl(null)
     setPendingImageAlt('')
+    setPendingImageWidth(100)
+    setPendingImageAlign('center')
     setImageModalOpen(false)
+  }
+
+  function updateSelectedImage(patch: { widthPct?: number; align?: ImageAlign; alt?: string }) {
+    const img = selectedImgRef.current
+    if (!img || !editorRef.current?.contains(img)) {
+      clearSelectedImage()
+      return
+    }
+    const current = readImageAttributes(img)
+    const nextWidth = patch.widthPct !== undefined ? clampImageWidthPct(patch.widthPct) : current.widthPct
+    const nextAlign = patch.align ?? current.align
+    const nextAlt = patch.alt !== undefined ? patch.alt : current.alt
+    writeImageAttributes(img, nextWidth, nextAlign, nextAlt)
+    setSelectedImageState({ widthPct: nextWidth, align: nextAlign, alt: nextAlt })
+    emitHtml()
+  }
+
+  function removeSelectedImage() {
+    const img = selectedImgRef.current
+    if (!img || !editorRef.current?.contains(img)) {
+      clearSelectedImage()
+      return
+    }
+    const parentP = img.parentElement
+    img.remove()
+    if (parentP && parentP.tagName.toLowerCase() === 'p' && !parentP.textContent?.trim() && !parentP.querySelector('img')) {
+      parentP.remove()
+    }
+    clearSelectedImage()
+    emitHtml()
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -480,6 +598,7 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
   function switchMode(nextMode: 'visual' | 'html') {
     if (nextMode === mode) return
     if (nextMode === 'html') {
+      clearSelectedImage()
       emitHtml()
       setLinkModalOpen(false)
       setImageModalOpen(false)
@@ -519,10 +638,13 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               saveSelection()
+              clearSelectedImage()
               setColorPopoverOpen(false)
               setLinkModalOpen(false)
               setPendingImageUrl(null)
               setPendingImageAlt('')
+              setPendingImageWidth(100)
+              setPendingImageAlign('center')
               setImageModalOpen((prev) => !prev)
             }}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue/40 bg-white px-3 text-xs font-semibold text-blue transition hover:border-blue hover:bg-soft/40 disabled:opacity-40"
@@ -908,6 +1030,69 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             onChange={(url) => setPendingImageUrl(url)}
           />
 
+          <div className="grid grid-cols-1 gap-4 rounded-xl border border-line/70 bg-white p-3.5 md:grid-cols-2">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="rte-inline-img-width" className="text-xs font-semibold text-navy">
+                  Ukuran Lebar Gambar
+                </label>
+                <span className="rounded-full bg-ice px-2.5 py-0.5 text-[11px] font-bold text-blue">
+                  {pendingImageWidth}%
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {IMAGE_WIDTH_PRESETS.map((preset) => (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    onClick={() => setPendingImageWidth(preset.value)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      pendingImageWidth === preset.value
+                        ? 'border-blue bg-blue text-white'
+                        : 'border-line bg-ice/60 text-navy hover:border-blue/50'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                id="rte-inline-img-width"
+                type="range"
+                min={20}
+                max={100}
+                step={5}
+                value={pendingImageWidth}
+                onChange={(e) => setPendingImageWidth(clampImageWidthPct(Number(e.target.value)))}
+                className="w-full accent-blue"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-navy">Perataan Gambar</span>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Perataan gambar baru">
+                {IMAGE_ALIGN_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={pendingImageAlign === opt.value}
+                    onClick={() => setPendingImageAlign(opt.value)}
+                    className={`min-h-9 rounded-lg border px-3.5 text-xs font-semibold transition ${
+                      pendingImageAlign === opt.value
+                        ? 'border-navy bg-navy text-white'
+                        : 'border-line bg-ice/60 text-navy hover:border-navy'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate">
+                Ukuran dan posisi masih bisa diubah kapan saja dengan mengklik gambar di editor.
+              </p>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <div className="flex flex-col gap-1">
               <label htmlFor="rte-inline-img-alt" className="text-xs font-semibold text-navy">
@@ -935,6 +1120,107 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
         </div>
       )}
 
+      {/* Selected Image Resize & Alignment Bar */}
+      {selectedImageState && mode === 'visual' && (
+        <div
+          role="region"
+          aria-label="Pengaturan gambar terpilih"
+          className="sticky top-16 z-10 space-y-3 border-b border-blue/30 bg-soft/95 px-4 py-3.5 shadow-sm backdrop-blur-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-navy">Atur Gambar Terpilih</span>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-blue shadow-xs">
+                Lebar {selectedImageState.widthPct}% · {selectedImageState.align === 'center' ? 'Tengah' : selectedImageState.align === 'right' ? 'Kanan' : 'Kiri'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={removeSelectedImage}
+                className="inline-flex min-h-8 items-center rounded-lg border border-danger/40 bg-white px-3 text-xs font-semibold text-danger transition hover:border-danger hover:bg-rose-50"
+              >
+                Hapus Gambar
+              </button>
+              <button
+                type="button"
+                onClick={clearSelectedImage}
+                className="inline-flex min-h-8 items-center rounded-lg border border-line bg-white px-3 text-xs font-semibold text-slate transition hover:border-navy hover:text-navy"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.2fr_0.9fr_1fr] lg:items-end">
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-semibold text-navy">Ukuran Lebar</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[25, 50, 75, 100].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => updateSelectedImage({ widthPct: pct })}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      selectedImageState.widthPct === pct
+                        ? 'border-blue bg-blue text-white'
+                        : 'border-line bg-white text-navy hover:border-blue/50'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+                <input
+                  type="range"
+                  aria-label="Slider ukuran gambar"
+                  min={20}
+                  max={100}
+                  step={5}
+                  value={selectedImageState.widthPct}
+                  onChange={(e) => updateSelectedImage({ widthPct: clampImageWidthPct(Number(e.target.value)) })}
+                  className="ml-1 min-w-[90px] flex-1 accent-blue"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-semibold text-navy">Perataan Posisi</span>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Perataan gambar terpilih">
+                {IMAGE_ALIGN_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={selectedImageState.align === opt.value}
+                    onClick={() => updateSelectedImage({ align: opt.value })}
+                    className={`min-h-8 rounded-lg border px-3 text-xs font-semibold transition ${
+                      selectedImageState.align === opt.value
+                        ? 'border-navy bg-navy text-white'
+                        : 'border-line bg-white text-navy hover:border-navy'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="rte-selected-img-alt" className="block text-[11px] font-semibold text-navy">
+                Alt Text Gambar
+              </label>
+              <input
+                id="rte-selected-img-alt"
+                type="text"
+                value={selectedImageState.alt}
+                onChange={(e) => updateSelectedImage({ alt: e.target.value })}
+                placeholder="Keterangan gambar..."
+                className={`${ADMIN_INPUT_CLASS} min-h-9 bg-white py-1.5 text-xs`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Writing Canvas */}
       {mode === 'visual' ? (
         <div className={`relative bg-white ${fullscreen ? 'flex-1 overflow-y-auto' : ''}`}>
@@ -953,8 +1239,25 @@ export function AdminRichTextEditor({ editorKey, value, onChange }: AdminRichTex
             suppressContentEditableWarning
             spellCheck
             onInput={() => {
+              if (selectedImgRef.current && !editorRef.current?.contains(selectedImgRef.current)) {
+                clearSelectedImage()
+              }
               emitHtml()
               syncToolbarState()
+            }}
+            onClick={(e) => {
+              const target = e.target as HTMLElement | null
+              if (target && target.tagName.toLowerCase() === 'img') {
+                const imgEl = target as HTMLImageElement
+                editorRef.current?.querySelectorAll('img[data-rte-selected]').forEach((node) => {
+                  if (node !== imgEl) node.removeAttribute('data-rte-selected')
+                })
+                imgEl.setAttribute('data-rte-selected', 'true')
+                selectedImgRef.current = imgEl
+                setSelectedImageState(readImageAttributes(imgEl))
+              } else {
+                clearSelectedImage()
+              }
             }}
             onKeyDown={handleKeyDown}
             onKeyUp={syncToolbarState}

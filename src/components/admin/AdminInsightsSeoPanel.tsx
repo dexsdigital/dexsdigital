@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import type { AdminInsightInput, InsightSeoConfig } from '@/types'
-import { type InsightSeoAnalysis, sanitizeInsightSeoConfig } from '@/utils/insightSeoAnalyzer'
+import {
+  type InsightSeoAnalysis,
+  type InsightSeoCheckItem,
+  sanitizeInsightSeoConfig,
+} from '@/utils/insightSeoAnalyzer'
 import { resolveMediaUrl } from '@/utils/mediaUrl'
 import {
   ADMIN_CARD_CLASS,
@@ -8,6 +12,45 @@ import {
   ADMIN_PILL_BTN_SECONDARY,
   ADMIN_TEXTAREA_CLASS,
 } from './AdminUi'
+
+function YoastChecklistColumn({
+  title,
+  items,
+}: {
+  title: string
+  items: InsightSeoCheckItem[]
+}) {
+  return (
+    <div className="space-y-2.5">
+      <p className="text-xs font-bold tracking-wide text-navy uppercase">{title}</p>
+      <div className="space-y-2">
+        {items.map((item) => {
+          const pill =
+            item.status === 'good'
+              ? { label: 'Hijau · Bagus', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' }
+              : item.status === 'improve'
+                ? { label: 'Kuning · Perbaiki', cls: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' }
+                : { label: 'Merah · Kurang', cls: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' }
+
+          return (
+            <div key={item.id} className="rounded-xl border border-line/70 bg-ice/45 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pill.dot}`} aria-hidden="true" />
+                  <p className="text-xs font-bold text-navy">{item.title}</p>
+                </div>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${pill.cls}`}>
+                  {pill.label}
+                </span>
+              </div>
+              <p className="mt-1.5 pl-4.5 text-xs leading-relaxed text-slate">{item.detail}</p>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 
 export function AdminInsightsSeoPanel({
   form,
@@ -67,13 +110,32 @@ export function AdminInsightsSeoPanel({
   const socialDesc = analysis.effectiveDescription || 'Wawasan strategi digital dari Dexs Digital.'
   const resolvedTone = form.tone ?? seo.tone ?? 'visual-blue'
 
+  const seoChecks = analysis.checks.filter((c) => c.group === 'seo')
+  const readabilityChecks = analysis.checks.filter((c) => c.group === 'readability')
+  const poorCount = analysis.checks.filter((c) => c.status === 'poor').length
+  const improveCount = analysis.checks.filter((c) => c.status === 'improve').length
+  const goodCount = analysis.checks.filter((c) => c.status === 'good').length
+  const scoreBadgeClass =
+    analysis.score >= 75
+      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+      : analysis.score >= 50
+        ? 'border-amber-200 bg-amber-50 text-amber-800'
+        : 'border-rose-200 bg-rose-50 text-rose-700'
+
   return (
     <section className={`${ADMIN_CARD_CLASS} space-y-6 p-6 sm:p-8`} aria-label="SEO dan Pratinjau Google">
-      <div className="border-b border-line/70 pb-4">
-        <h3 className="font-display text-lg font-bold text-navy">SEO &amp; Pratinjau Google</h3>
-        <p className="mt-0.5 text-xs text-slate">
-          Atur Kata Kunci, Meta Google, dan pratinjau hasil pencarian Desktop/HP.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
+        <div>
+          <h3 className="font-display text-lg font-bold text-navy">SEO &amp; Pratinjau Google</h3>
+          <p className="mt-0.5 text-xs text-slate">
+            Atur Kata Kunci, Meta Google, pratinjau hasil pencarian Desktop/HP, dan analisis SEO serta keterbacaan.
+          </p>
+        </div>
+        <span className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold ${scoreBadgeClass}`}>
+          <span>Skor SEO: {analysis.score}/100</span>
+          <span>·</span>
+          <span>{analysis.ratingLabel}</span>
+        </span>
       </div>
 
       {/* 1. Kata Kunci & Meta Google */}
@@ -282,6 +344,57 @@ export function AdminInsightsSeoPanel({
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* 3. Analisis SEO & Keterbacaan (Yoast SEO Style) */}
+      <div className="space-y-5 border-t border-line/70 pt-6" aria-label="Analisis SEO dan Keterbacaan">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="font-display text-base font-bold text-navy">Analisis SEO &amp; Keterbacaan</h4>
+            <p className="mt-0.5 text-xs text-slate">
+              Pantau kekuatan kata kunci, meta tag, struktur heading, serta keterbacaan artikel secara langsung.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              {goodCount} Hijau
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+              <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+              {improveCount} Kuning
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+              <span className="h-2 w-2 rounded-full bg-rose-500" aria-hidden="true" />
+              {poorCount} Merah
+            </span>
+          </div>
+        </div>
+
+        {/* Ringkasan Metrik */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          {(
+            [
+              { label: 'Total Kata', value: `${analysis.metrics.wordCount}` },
+              { label: 'Waktu Baca', value: `${analysis.metrics.estimatedReadMinutes} mnt` },
+              { label: 'Subjudul', value: `${analysis.metrics.headingCount}` },
+              { label: 'Kepadatan', value: `${analysis.metrics.keywordDensityPct}%` },
+              { label: 'Link Internal', value: `${analysis.metrics.internalLinkCount}` },
+              { label: 'Link Luar', value: `${analysis.metrics.externalLinkCount}` },
+            ] as const
+          ).map((metric) => (
+            <div key={metric.label} className="rounded-xl border border-line/70 bg-ice/60 px-3.5 py-2.5">
+              <p className="text-[11px] font-medium text-slate">{metric.label}</p>
+              <p className="mt-0.5 font-display text-base font-bold text-navy">{metric.value}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Checklist SEO Google & Keterbacaan */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <YoastChecklistColumn title={`SEO Google (${seoChecks.length})`} items={seoChecks} />
+          <YoastChecklistColumn title={`Keterbacaan / Readability (${readabilityChecks.length})`} items={readabilityChecks} />
         </div>
       </div>
     </section>

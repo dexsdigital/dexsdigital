@@ -1426,13 +1426,31 @@
 
   .insight-prose img {
     display: block;
-    width: 100%;
+    max-width: 100%;
     height: auto;
-    max-height: 520px;
-    object-fit: cover;
-    margin: 1.75rem 0;
+    margin-top: 1.75rem;
+    margin-bottom: 1.75rem;
     border: 2px solid var(--color-navy);
     border-radius: 0;
+  }
+
+  .insight-prose img:not([style*='width']):not([width]):not([data-width]) {
+    width: 100%;
+  }
+
+  .insight-prose img[data-align='left'] {
+    margin-left: 0;
+    margin-right: auto;
+  }
+
+  .insight-prose img[data-align='center'] {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .insight-prose img[data-align='right'] {
+    margin-left: auto;
+    margin-right: 0;
   }
 
   .admin-rte-editor h1 {
@@ -1466,8 +1484,13 @@
   }
 
   .admin-rte-editor img {
-    max-height: 360px;
-    object-fit: contain;
+    cursor: pointer;
     background: var(--color-ice);
+    transition: outline-color 0.15s ease;
+  }
+
+  .admin-rte-editor img[data-rte-selected='true'] {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 2px;
   }
 }
